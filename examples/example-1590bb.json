@@ -1,0 +1,289 @@
+{
+  "title": "Example",
+  "enclosure": {
+    "name": "Hammond 1590BB",
+    "width": 91.4,
+    "length": 116.9,
+    "depth": 30.0,
+    "wall": 2.3,
+    "taper": 1.3,
+    "boss": 4.0,
+    "corner_radius": 4.3
+  },
+  "items": [
+    {
+      "label": "RV1",
+      "part": {
+        "name": "Pot 16mm",
+        "prefix": "RV",
+        "hole": {
+          "Circle": {
+            "d": 7.2
+          }
+        },
+        "body": {
+          "Circle": {
+            "d": 17.0
+          }
+        },
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "depth": 10.0,
+        "knob": 19.0,
+        "board": true,
+        "standoff": null
+      },
+      "face": "Front",
+      "u": -25.0,
+      "v": -37.0,
+      "turns": 0
+    },
+    {
+      "label": "RV2",
+      "part": {
+        "name": "Pot 16mm",
+        "prefix": "RV",
+        "hole": {
+          "Circle": {
+            "d": 7.2
+          }
+        },
+        "body": {
+          "Circle": {
+            "d": 17.0
+          }
+        },
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "depth": 10.0,
+        "knob": 19.0,
+        "board": true,
+        "standoff": null
+      },
+      "face": "Front",
+      "u": 25.0,
+      "v": -37.0,
+      "turns": 0
+    },
+    {
+      "label": "RV3",
+      "part": {
+        "name": "Pot 16mm",
+        "prefix": "RV",
+        "hole": {
+          "Circle": {
+            "d": 7.2
+          }
+        },
+        "body": {
+          "Circle": {
+            "d": 17.0
+          }
+        },
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "depth": 10.0,
+        "knob": 19.0,
+        "board": true,
+        "standoff": null
+      },
+      "face": "Front",
+      "u": 0.0,
+      "v": -18.0,
+      "turns": 0
+    },
+    {
+      "label": "SW1",
+      "part": {
+        "name": "Toggle mini SPDT",
+        "prefix": "SW",
+        "hole": {
+          "Circle": {
+            "d": 6.2
+          }
+        },
+        "body": {
+          "Rect": {
+            "w": 8.0,
+            "h": 13.2
+          }
+        },
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "depth": 16.0,
+        "knob": null,
+        "board": true,
+        "standoff": null
+      },
+      "face": "Front",
+      "u": 0.0,
+      "v": 5.0,
+      "turns": 0
+    },
+    {
+      "label": "D1",
+      "part": {
+        "name": "LED 5mm (bare)",
+        "prefix": "D",
+        "hole": {
+          "Circle": {
+            "d": 5.2
+          }
+        },
+        "body": {
+          "Circle": {
+            "d": 6.0
+          }
+        },
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "depth": 9.0,
+        "knob": null,
+        "board": true,
+        "standoff": null
+      },
+      "face": "Front",
+      "u": 0.0,
+      "v": 22.0,
+      "turns": 0
+    },
+    {
+      "label": "FS1",
+      "part": {
+        "name": "Footswitch 3PDT",
+        "prefix": "FS",
+        "hole": {
+          "Circle": {
+            "d": 12.2
+          }
+        },
+        "body": {
+          "Rect": {
+            "w": 17.5,
+            "h": 19.5
+          }
+        },
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "depth": 24.0,
+        "knob": 16.0,
+        "board": false,
+        "standoff": null
+      },
+      "face": "Front",
+      "u": 0.0,
+      "v": 40.0,
+      "turns": 0
+    },
+    {
+      "label": "J1",
+      "part": {
+        "name": "Jack 1/4in compact",
+        "prefix": "J",
+        "hole": {
+          "Circle": {
+            "d": 9.5
+          }
+        },
+        "body": {
+          "Rect": {
+            "w": 16.0,
+            "h": 16.0
+          }
+        },
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "depth": 22.0,
+        "knob": null,
+        "board": false,
+        "standoff": null
+      },
+      "face": "Right",
+      "u": -20.0,
+      "v": 17.0,
+      "turns": 0
+    },
+    {
+      "label": "J2",
+      "part": {
+        "name": "Jack 1/4in compact",
+        "prefix": "J",
+        "hole": {
+          "Circle": {
+            "d": 9.5
+          }
+        },
+        "body": {
+          "Rect": {
+            "w": 16.0,
+            "h": 16.0
+          }
+        },
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "depth": 22.0,
+        "knob": null,
+        "board": false,
+        "standoff": null
+      },
+      "face": "Left",
+      "u": -20.0,
+      "v": 17.0,
+      "turns": 0
+    },
+    {
+      "label": "DC1",
+      "part": {
+        "name": "DC jack 2.1mm (inside nut)",
+        "prefix": "DC",
+        "hole": {
+          "Circle": {
+            "d": 8.0
+          }
+        },
+        "body": {
+          "Rect": {
+            "w": 9.0,
+            "h": 11.0
+          }
+        },
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "depth": 14.0,
+        "knob": null,
+        "board": false,
+        "standoff": null
+      },
+      "face": "Top",
+      "u": 0.0,
+      "v": 17.0,
+      "turns": 0
+    }
+  ],
+  "pcb": {
+    "width": 70.0,
+    "length": 78.0,
+    "x": 0.0,
+    "y": -12.0
+  },
+  "hole_allowance": 0.0,
+  "mirror_pcb": false
+}
