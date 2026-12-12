@@ -16,6 +16,17 @@ pub fn to_sheet(e: &Enclosure, face: Face, u: f64, v: f64) -> (f64, f64) {
     }
 }
 
+/// The inverse of `to_sheet`.
+pub fn from_sheet(e: &Enclosure, face: Face, x: f64, y: f64) -> (f64, f64) {
+    match face {
+        Face::Front => (x, y),
+        Face::Top => (x, -e.length / 2.0 - y),
+        Face::Bottom => (x, y - e.length / 2.0),
+        Face::Left => (y, -e.width / 2.0 - x),
+        Face::Right => (y, x - e.width / 2.0),
+    }
+}
+
 /// A shape's size as drawn on the sheet (side panels turn a quarter).
 pub fn sheet_shape(face: Face, s: Shape) -> Shape {
     match face {
@@ -185,22 +196,69 @@ pub fn positions_csv(p: &Project) -> String {
     out
 }
 
-pub fn export_all(p: &Project, dir: &Path) -> std::io::Result<Vec<String>> {
-    std::fs::create_dir_all(dir)?;
-    let drill = drill_template(p);
-    let controls = pcb_controls(p);
-    let keepouts = pcb_keepouts(p);
-    let files: Vec<(&str, Vec<u8>)> = vec![
-        ("drill-template.pdf", drill.to_pdf()),
-        ("drill-template.svg", drill.to_svg().into_bytes()),
-        ("pcb-controls.svg", controls.to_svg().into_bytes()),
-        ("pcb-controls.dxf", controls.to_dxf().into_bytes()),
-        ("pcb-keepouts.svg", keepouts.to_svg().into_bytes()),
-        ("pcb-keepouts.dxf", keepouts.to_dxf().into_bytes()),
-        ("positions.csv", positions_csv(p).into_bytes()),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportFile {
+    DrillPdf,
+    DrillSvg,
+    ControlsSvg,
+    ControlsDxf,
+    KeepoutsSvg,
+    KeepoutsDxf,
+    PositionsCsv,
+}
+
+impl ExportFile {
+    pub const ALL: [ExportFile; 7] = [
+        Self::DrillPdf,
+        Self::DrillSvg,
+        Self::ControlsSvg,
+        Self::ControlsDxf,
+        Self::KeepoutsSvg,
+        Self::KeepoutsDxf,
+        Self::PositionsCsv,
     ];
-    for (name, data) in &files {
-        std::fs::write(dir.join(name), data)?;
+
+    pub fn file_name(self) -> &'static str {
+        match self {
+            Self::DrillPdf => "drill-template.pdf",
+            Self::DrillSvg => "drill-template.svg",
+            Self::ControlsSvg => "pcb-controls.svg",
+            Self::ControlsDxf => "pcb-controls.dxf",
+            Self::KeepoutsSvg => "pcb-keepouts.svg",
+            Self::KeepoutsDxf => "pcb-keepouts.dxf",
+            Self::PositionsCsv => "positions.csv",
+        }
     }
-    Ok(files.iter().map(|f| f.0.to_string()).collect())
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::DrillPdf => "Drill template, ready to print",
+            Self::DrillSvg => "Drill template, for a drawing program",
+            Self::ControlsSvg => "Board-mounted controls, for EDA import",
+            Self::ControlsDxf => "Board-mounted controls, DXF",
+            Self::KeepoutsSvg => "Keep-out areas, for EDA import",
+            Self::KeepoutsDxf => "Keep-out areas, DXF",
+            Self::PositionsCsv => "Table of part positions",
+        }
+    }
+
+    fn render(self, p: &Project) -> Vec<u8> {
+        match self {
+            Self::DrillPdf => drill_template(p).to_pdf(),
+            Self::DrillSvg => drill_template(p).to_svg().into_bytes(),
+            Self::ControlsSvg => pcb_controls(p).to_svg().into_bytes(),
+            Self::ControlsDxf => pcb_controls(p).to_dxf().into_bytes(),
+            Self::KeepoutsSvg => pcb_keepouts(p).to_svg().into_bytes(),
+            Self::KeepoutsDxf => pcb_keepouts(p).to_dxf().into_bytes(),
+            Self::PositionsCsv => positions_csv(p).into_bytes(),
+        }
+    }
+}
+
+pub fn export(p: &Project, dir: &Path, files: &[ExportFile]) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    for f in files {
+        std::fs::write(dir.join(f.file_name()), f.render(p))?;
+    }
+    Ok(())
 }

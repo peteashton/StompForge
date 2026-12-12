@@ -189,6 +189,31 @@ pub struct Pcb {
     pub y: f64,
 }
 
+/// A vector image laid over the face as a guide. The SVG is stored in the
+/// project so that the file stays self-contained.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Artwork {
+    pub name: String,
+    pub svg: String,
+    /// Centre, relative to the face centre.
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    /// Height divided by width.
+    pub aspect: f64,
+    pub opacity: f64,
+    #[serde(default)]
+    pub locked: bool,
+    #[serde(default)]
+    pub hidden: bool,
+}
+
+impl Artwork {
+    pub fn height(&self) -> f64 {
+        self.width * self.aspect
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     pub title: String,
@@ -204,6 +229,8 @@ pub struct Project {
     /// the board, so the guide is mirrored left to right.
     #[serde(default)]
     pub mirror_pcb: bool,
+    #[serde(default)]
+    pub artwork: Option<Artwork>,
 }
 
 impl Default for Project {
@@ -215,6 +242,7 @@ impl Default for Project {
             pcb: None,
             hole_allowance: 0.0,
             mirror_pcb: false,
+            artwork: None,
         }
     }
 }

@@ -1,4 +1,4 @@
-# StompForge (version 0.1)
+# StompForge (version 0.2)
 
 Lay out a pedal enclosure first, then get the drill template and the PCB
 placement guide from the same layout.
@@ -17,10 +17,19 @@ The program is left in `target/release/stompforge`. Without a window:
 
 - Choose an enclosure, or edit "Dimensions / custom".
 - Click a part, then click the face or a side. Shift-click places several.
-- Drag to move; arrows nudge; R rotates; Delete removes; Cmd/Ctrl-Z undoes.
-- Scroll to zoom; right-drag to pan.
-- "Define a new part" or edit "Part dimensions", then "Keep in my library".
-- "Export all" writes the files below.
+- Drag to move. Centres snap to the enclosure and PCB centre lines and to
+  other parts; hold Alt to stop snapping.
+- Shift or Cmd/Ctrl-click, or drag a box over empty space, to select several,
+  then align or space them evenly.
+- Click the PCB outline or artwork to get resize handles.
+- File > Import artwork takes an SVG (or drop one on the window). Lock it once
+  it is placed.
+- Right-click for more. Scroll to pan; pinch or Cmd/Ctrl-scroll to zoom.
+- Help > Mouse and keyboard lists the rest.
+- File > Export lets you choose which files to write.
+
+Projects, including their artwork, are saved as single `.json` files. Unsaved
+work is copied aside as you go and offered back after a crash.
 
 | File | Use |
 | --- | --- |
@@ -57,5 +66,11 @@ guides" clear. If the pots are on the B side (F faces the back lid), tick it.
 ## Code
 
 `src/model.rs` (enclosures, parts), `src/check.rs` (fit), `src/export.rs` and
-`src/draw.rs` (outputs), `src/app.rs` (window). Tests: `cargo test`.
-No licence has been chosen yet; add one before publishing.
+`src/draw.rs` (outputs), `src/arrange.rs` (snapping and alignment), `src/app/`
+(window). Tests: `cargo test`.
+
+## Licence
+
+StompForge is free software under the GNU General Public License, version 3
+(see `LICENSE`). The bundled Inter font is under the SIL Open Font License
+(see `assets/fonts/OFL.txt`).

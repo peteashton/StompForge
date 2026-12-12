@@ -1,3 +1,4 @@
+use stompforge::arrange::*;
 use stompforge::check::{check, overlap, Severity};
 use stompforge::export::*;
 use stompforge::model::*;
@@ -73,8 +74,70 @@ fn project_round_trips_and_files_are_written() {
     let back: Project = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
     assert_eq!(p, back);
     let dir = std::env::temp_dir().join(format!("stompforge-test-{}", std::process::id()));
-    assert_eq!(export_all(&p, &dir).unwrap().len(), 7);
+    export(&p, &dir, &ExportFile::ALL).unwrap();
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 7);
     let pdf = std::fs::read(dir.join("drill-template.pdf")).unwrap();
     assert!(pdf.starts_with(b"%PDF") && pdf.ends_with(b"%%EOF\n"));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn only_chosen_files_are_exported() {
+    let dir = std::env::temp_dir().join(format!("stompforge-one-{}", std::process::id()));
+    export(&Project::example(), &dir, &[ExportFile::DrillPdf]).unwrap();
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn old_projects_without_artwork_still_open() {
+    let p: Project = serde_json::from_str(include_str!("../examples/example-1590bb.json")).unwrap();
+    assert!(p.artwork.is_none());
+}
+
+#[test]
+fn sheet_coordinates_round_trip() {
+    let e = Project::example().enclosure;
+    for f in Face::ALL {
+        let s = to_sheet(&e, f, 7.0, 11.0);
+        assert_eq!(from_sheet(&e, f, s.0, s.1), (7.0, 11.0));
+    }
+}
+
+#[test]
+fn align_and_distribute_work_in_screen_directions() {
+    let mut p = Project::default();
+    for (x, y) in [(-20.0, -30.0), (-3.0, -10.0), (18.0, 20.0)] {
+        p.add(part("LED 3mm (bare)"), Face::Front, x, y);
+    }
+    let all = [0, 1, 2];
+    distribute(&mut p, &all, Axis::X);
+    assert_eq!(p.items[1].u, -1.0);
+    align(&mut p, &all, Align::Middle);
+    assert!(p.items.iter().all(|i| i.v == -5.0));
+    // On a side panel "horizontal" on screen is depth, not u.
+    let mut p = Project::default();
+    p.add(part("LED 3mm (bare)"), Face::Left, -10.0, 8.0);
+    p.add(part("LED 3mm (bare)"), Face::Left, 10.0, 16.0);
+    align(&mut p, &[0, 1], Align::CentreX);
+    assert_eq!((p.items[0].v, p.items[1].v), (12.0, 12.0));
+    assert_eq!((p.items[0].u, p.items[1].u), (-10.0, 10.0));
+}
+
+#[test]
+fn snapping_prefers_guides_to_the_grid() {
+    let t = [Target { axis: Axis::X, at: 0.0, source: Source::Enclosure }, Target { axis: Axis::Y, at: 3.3, source: Source::Item(2) }];
+    let (x, y, hits) = snap((0.8, 9.6), &t, 1.5, 1.0);
+    assert_eq!((x, y), (0.0, 10.0));
+    assert_eq!(hits.len(), 1);
+    let (_, y, _) = snap((5.0, 3.9), &t, 1.5, 1.0);
+    assert_eq!(y, 3.3);
+}
+
+#[test]
+fn pcb_resizes_from_one_edge() {
+    let b = Pcb { width: 40.0, length: 60.0, x: 0.0, y: 0.0 };
+    let r = resize_pcb(b, (1, 0), (30.4, 0.0), 1.0);
+    assert_eq!((r.width, r.x), (50.0, 5.0));
+    assert_eq!((r.length, r.y), (60.0, 0.0));
 }

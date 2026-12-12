@@ -14,8 +14,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for i in check::check(&project) {
             println!("{:?}: {}", i.severity, i.message);
         }
-        for f in export::export_all(&project, dir.as_ref())? {
-            println!("wrote {dir}/{f}");
+        export::export(&project, dir.as_ref(), &export::ExportFile::ALL)?;
+        for f in export::ExportFile::ALL {
+            println!("wrote {dir}/{}", f.file_name());
         }
         return Ok(());
     }

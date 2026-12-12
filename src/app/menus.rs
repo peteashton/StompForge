@@ -1,0 +1,360 @@
+//! Menu bar, shared menu entries, keyboard shortcuts and help.
+
+use super::App;
+use eframe::egui::{self, Button, Key, KeyboardShortcut, Modifiers, Ui};
+use stompforge::arrange::*;
+use stompforge::model::*;
+
+const CMD: Modifiers = Modifiers::COMMAND;
+
+fn cmd_shift() -> Modifiers {
+    Modifiers::COMMAND | Modifiers::SHIFT
+}
+
+/// A menu entry with its shortcut; true when chosen.
+pub fn entry(ui: &mut Ui, enabled: bool, text: &str, shortcut: Option<(Modifiers, Key)>) -> bool {
+    let mut b = Button::new(text);
+    if let Some((m, k)) = shortcut {
+        b = b.shortcut_text(ui.ctx().format_shortcut(&KeyboardShortcut::new(m, k)));
+    }
+    let clicked = ui.add_enabled(enabled, b).clicked();
+    if clicked {
+        ui.close();
+    }
+    clicked
+}
+
+pub const ALIGNMENTS: [(Align, &str); 6] = [
+    (Align::Left, "Left"),
+    (Align::CentreX, "Centre"),
+    (Align::Right, "Right"),
+    (Align::Top, "Top"),
+    (Align::Middle, "Middle"),
+    (Align::Bottom, "Bottom"),
+];
+
+impl App {
+    /// Align, distribute and centre the selection.
+    pub fn arrange_entries(&mut self, ui: &mut Ui) {
+        let n = self.selected.len();
+        let level = n > 0 && same_face(&self.project, &self.selected);
+        ui.add_enabled_ui(level && n > 1, |ui| {
+            ui.menu_button("Align", |ui| {
+                for (how, name) in ALIGNMENTS {
+                    if entry(ui, true, name, None) {
+                        align(&mut self.project, &self.selected, how);
+                    }
+                }
+            });
+        });
+        ui.add_enabled_ui(level && n > 2, |ui| {
+            ui.menu_button("Distribute", |ui| {
+                for (axis, name) in [(Axis::X, "Horizontally"), (Axis::Y, "Vertically")] {
+                    if entry(ui, true, name, None) {
+                        distribute(&mut self.project, &self.selected, axis);
+                    }
+                }
+            });
+        });
+        let on_front = level && self.project.items[self.selected[0]].face == Face::Front;
+        for (on_pcb, title, ok) in [(false, "Centre on panel", level), (true, "Centre on PCB", on_front && self.project.pcb.is_some())] {
+            ui.add_enabled_ui(ok, |ui| {
+                ui.menu_button(title, |ui| {
+                    for (x, y, name) in [(true, false, "Horizontally"), (false, true, "Vertically"), (true, true, "Both")] {
+                        if entry(ui, true, name, None) {
+                            self.centre_selected(on_pcb, x, y);
+                        }
+                    }
+                });
+            });
+        }
+    }
+
+    pub fn pcb_entries(&mut self, ui: &mut Ui) {
+        if self.project.pcb.is_none() {
+            if entry(ui, true, "Add PCB outline", None) {
+                self.add_pcb();
+            }
+            return;
+        }
+        for (x, y, name) in [(true, false, "Centre horizontally"), (false, true, "Centre vertically"), (true, true, "Centre both")] {
+            if entry(ui, true, name, None) {
+                self.centre_pcb(x, y);
+            }
+        }
+        if entry(ui, true, "Remove PCB outline", None) {
+            self.project.pcb = None;
+            self.pcb_selected = false;
+        }
+    }
+
+    pub fn artwork_entries(&mut self, ui: &mut Ui) {
+        if entry(ui, true, "Import SVG…", None) {
+            self.import_artwork_dialog();
+        }
+        let Some(a) = self.project.artwork.clone() else { return };
+        for (x, y, name) in [(true, false, "Centre horizontally"), (false, true, "Centre vertically"), (true, true, "Centre both")] {
+            if entry(ui, !a.locked, name, None) {
+                self.centre_artwork(x, y);
+            }
+        }
+        let (mut locked, mut hidden) = (a.locked, a.hidden);
+        ui.checkbox(&mut locked, "Lock position");
+        ui.checkbox(&mut hidden, "Hide");
+        if let Some(art) = &mut self.project.artwork {
+            art.locked = locked;
+            art.hidden = hidden;
+        }
+        if locked || hidden {
+            self.art_selected = false;
+        }
+        if entry(ui, true, "Remove artwork", None) {
+            self.project.artwork = None;
+            self.art_selected = false;
+        }
+    }
+
+    pub fn edit_entries(&mut self, ui: &mut Ui) {
+        let some = !self.selected.is_empty();
+        if entry(ui, some, "Cut", Some((CMD, Key::X))) {
+            self.copy(ui.ctx());
+            self.delete_selected();
+        }
+        if entry(ui, some, "Copy", Some((CMD, Key::C))) {
+            self.copy(ui.ctx());
+        }
+        if entry(ui, !self.clipboard.is_empty(), "Paste", Some((CMD, Key::V))) {
+            self.insert(self.clipboard.clone());
+        }
+        if entry(ui, some, "Duplicate", Some((CMD, Key::D))) {
+            self.duplicate();
+        }
+        if entry(ui, some, "Rotate", Some((Modifiers::NONE, Key::R))) {
+            self.rotate_selected();
+        }
+        let any = some || self.pcb_selected || self.art_selected;
+        if entry(ui, any, "Delete", Some((Modifiers::NONE, Key::Delete))) {
+            self.delete_selected();
+        }
+    }
+
+    pub fn menu_bar(&mut self, ui: &mut Ui) {
+        egui::MenuBar::new().ui(ui, |ui| {
+            ui.menu_button("File", |ui| {
+                if entry(ui, true, "New", Some((CMD, Key::N))) {
+                    self.new_project();
+                }
+                if entry(ui, true, "Open…", Some((CMD, Key::O))) {
+                    self.open_dialog();
+                }
+                ui.add_enabled_ui(!self.settings.recent.is_empty(), |ui| {
+                    ui.menu_button("Open recent", |ui| {
+                        for path in self.settings.recent.clone() {
+                            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            if ui.button(name).on_hover_text(path.display().to_string()).clicked() {
+                                ui.close();
+                                if self.may_discard() {
+                                    self.load(path);
+                                }
+                            }
+                        }
+                    });
+                });
+                if entry(ui, true, "Save", Some((CMD, Key::S))) {
+                    self.save(false);
+                }
+                if entry(ui, true, "Save as…", Some((cmd_shift(), Key::S))) {
+                    self.save(true);
+                }
+                if entry(ui, self.path.is_some() && self.project != self.saved, "Revert to saved", None) && self.may_discard() {
+                    if let Some(p) = self.path.clone() {
+                        self.load(p);
+                    }
+                }
+                ui.separator();
+                if entry(ui, true, "Import artwork…", None) {
+                    self.import_artwork_dialog();
+                }
+                if entry(ui, true, "Export…", Some((CMD, Key::E))) {
+                    self.show_export = true;
+                }
+                ui.separator();
+                if entry(ui, true, "Quit", None) {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+            ui.menu_button("Edit", |ui| {
+                if entry(ui, !self.undo.is_empty(), "Undo", Some((CMD, Key::Z))) {
+                    self.step(true);
+                }
+                if entry(ui, !self.redo.is_empty(), "Redo", Some((cmd_shift(), Key::Z))) {
+                    self.step(false);
+                }
+                ui.separator();
+                self.edit_entries(ui);
+                if entry(ui, !self.project.items.is_empty(), "Select all", Some((CMD, Key::A))) {
+                    self.select_all();
+                }
+            });
+            ui.menu_button("Arrange", |ui| {
+                self.arrange_entries(ui);
+                ui.separator();
+                ui.menu_button("PCB outline", |ui| self.pcb_entries(ui));
+                ui.menu_button("Artwork", |ui| self.artwork_entries(ui));
+            });
+            ui.menu_button("View", |ui| {
+                if entry(ui, true, "Zoom in", Some((CMD, Key::Equals))) {
+                    self.view.zoom_by(1.25);
+                }
+                if entry(ui, true, "Zoom out", Some((CMD, Key::Minus))) {
+                    self.view.zoom_by(0.8);
+                }
+                if entry(ui, true, "Fit to window", Some((CMD, Key::Num0))) {
+                    self.view.fit();
+                }
+                ui.separator();
+                let mut changed = ui.checkbox(&mut self.settings.guides, "Snap to guides").changed();
+                changed |= ui.checkbox(&mut self.settings.knobs, "Show knobs").changed();
+                ui.menu_button("Grid", |ui| {
+                    for (v, n) in [(0.0, "Off"), (0.1, "0.1 mm"), (0.5, "0.5 mm"), (1.0, "1 mm"), (1.27, "1.27 mm"), (2.54, "2.54 mm")] {
+                        changed |= ui.radio_value(&mut self.settings.grid, v, n).changed();
+                    }
+                });
+                ui.menu_button("Appearance", |ui| {
+                    for (v, n) in [(0, "Follow system"), (1, "Light"), (2, "Dark")] {
+                        if ui.radio_value(&mut self.settings.theme, v, n).changed() {
+                            changed = true;
+                            self.apply_theme(ui.ctx());
+                        }
+                    }
+                });
+                if changed {
+                    self.save_settings();
+                }
+            });
+            ui.menu_button("Help", |ui| {
+                if entry(ui, true, "Mouse and keyboard", None) {
+                    self.show_help = true;
+                }
+                if entry(ui, true, "About StompForge", None) {
+                    self.show_about = true;
+                }
+            });
+        });
+    }
+
+    pub fn keys(&mut self, ctx: &egui::Context) {
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        // The system turns the clipboard shortcuts into events of their own.
+        for event in ctx.input(|i| i.events.clone()) {
+            match event {
+                egui::Event::Copy => self.copy(ctx),
+                egui::Event::Cut => {
+                    self.copy(ctx);
+                    self.delete_selected();
+                }
+                egui::Event::Paste(text) => match serde_json::from_str::<Vec<Item>>(&text) {
+                    Ok(items) => self.insert(items),
+                    Err(_) => self.status = "The clipboard does not hold StompForge parts".into(),
+                },
+                _ => {}
+            }
+        }
+        let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        // Shifted shortcuts first: a plain one would also match them.
+        if pressed(cmd_shift(), Key::Z) || pressed(CMD, Key::Y) {
+            self.step(false);
+        } else if pressed(CMD, Key::Z) {
+            self.step(true);
+        }
+        if pressed(cmd_shift(), Key::S) {
+            self.save(true);
+        } else if pressed(CMD, Key::S) {
+            self.save(false);
+        }
+        if pressed(CMD, Key::N) {
+            self.new_project();
+        }
+        if pressed(CMD, Key::O) {
+            self.open_dialog();
+        }
+        if pressed(CMD, Key::E) {
+            self.show_export = true;
+        }
+        if pressed(CMD, Key::A) {
+            self.select_all();
+        }
+        if pressed(CMD, Key::D) {
+            self.duplicate();
+        }
+        if pressed(CMD, Key::Equals) || pressed(CMD, Key::Plus) {
+            self.view.zoom_by(1.25);
+        }
+        if pressed(CMD, Key::Minus) {
+            self.view.zoom_by(0.8);
+        }
+        if pressed(CMD, Key::Num0) {
+            self.view.fit();
+        }
+        if pressed(Modifiers::NONE, Key::Escape) {
+            self.armed = None;
+            self.clear_selection();
+        }
+        if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace) {
+            self.delete_selected();
+        }
+        if pressed(Modifiers::NONE, Key::R) {
+            self.rotate_selected();
+        }
+        let shift = ctx.input(|i| i.modifiers.shift);
+        let step = if self.settings.grid > 0.0 { self.settings.grid } else { 0.1 } * if shift { 10.0 } else { 1.0 };
+        for (key, x, y) in [(Key::ArrowLeft, -1.0, 0.0), (Key::ArrowRight, 1.0, 0.0), (Key::ArrowUp, 0.0, -1.0), (Key::ArrowDown, 0.0, 1.0)] {
+            if pressed(Modifiers::NONE, key) {
+                let (dx, dy) = (x * step, y * step);
+                for &i in &self.selected {
+                    nudge(&mut self.project, i, dx, dy);
+                }
+                if let (true, Some(b)) = (self.pcb_selected, &mut self.project.pcb) {
+                    b.x += dx;
+                    b.y += dy;
+                }
+                if let (true, Some(a)) = (self.art_selected, &mut self.project.artwork) {
+                    a.x += dx;
+                    a.y += dy;
+                }
+            }
+        }
+    }
+
+    pub fn help_windows(&mut self, ctx: &egui::Context) {
+        let cmd = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
+        egui::Window::new("Mouse and keyboard").open(&mut self.show_help).collapsible(false).resizable(false).show(ctx, |ui| {
+            egui::Grid::new("help").striped(true).show(ui, |ui| {
+                for (what, how) in [
+                    ("Place a part", "Pick it on the left, click the box (Shift keeps it picked)".to_string()),
+                    ("Move", "Drag, or use the arrow keys (Shift for ten steps)".to_string()),
+                    ("Select several", format!("Shift or {cmd}-click, or drag a box over empty space")),
+                    ("Move without snapping", "Hold Alt while dragging".to_string()),
+                    ("Resize PCB or artwork", "Click it, then drag a handle".to_string()),
+                    ("More commands", "Right-click".to_string()),
+                    ("Pan", "Scroll, or drag with the middle or right button".to_string()),
+                    ("Zoom", format!("{cmd}-scroll or pinch; {cmd} with + - 0")),
+                    ("Rotate / delete", "R / Delete".to_string()),
+                ] {
+                    ui.strong(what);
+                    ui.label(how);
+                    ui.end_row();
+                }
+            });
+        });
+        egui::Window::new("About StompForge").open(&mut self.show_about).collapsible(false).resizable(false).show(ctx, |ui| {
+            ui.heading(format!("StompForge {}", env!("CARGO_PKG_VERSION")));
+            ui.label("Pedal enclosure and PCB layout.");
+            ui.label("Free software under the GNU General Public License, version 3,");
+            ui.label("with no warranty. The Inter font is under the SIL Open Font License.");
+            ui.hyperlink_to("Source code", "https://github.com/peteashton/StompForge");
+        });
+    }
+}

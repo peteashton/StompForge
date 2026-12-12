@@ -1,0 +1,393 @@
+//! The egui front end.
+
+mod art;
+mod canvas;
+mod files;
+mod menus;
+mod panels;
+mod theme;
+mod widgets;
+
+use eframe::egui;
+use files::{Recovery, Settings};
+use std::path::PathBuf;
+use stompforge::arrange::*;
+use stompforge::check::{Issue, Severity, check};
+use stompforge::model::*;
+
+/// The user's own parts and enclosures, kept between projects.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub struct Library {
+    pub parts: Vec<Part>,
+    pub enclosures: Vec<Enclosure>,
+}
+
+pub struct App {
+    project: Project,
+    path: Option<PathBuf>,
+    library: Library,
+    settings: Settings,
+    /// Selected parts, the most recently picked last.
+    selected: Vec<usize>,
+    pcb_selected: bool,
+    art_selected: bool,
+    armed: Option<Part>,
+    clipboard: Vec<Item>,
+    view: canvas::View,
+    art: art::ArtCache,
+    status: String,
+    new_part: Option<Part>,
+    show_export: bool,
+    show_help: bool,
+    show_about: bool,
+    recovery: Option<Recovery>,
+    undo: Vec<Project>,
+    redo: Vec<Project>,
+    committed: Project,
+    saved: Project,
+    autosaved: Project,
+    autosave_time: f64,
+    title: String,
+}
+
+pub fn run(file: Option<PathBuf>) -> eframe::Result {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("StompForge")
+            .with_inner_size([1320.0, 860.0])
+            .with_min_inner_size([900.0, 600.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "StompForge",
+        options,
+        Box::new(move |cc| {
+            theme::install(&cc.egui_ctx);
+            let app = App::new(file);
+            app.apply_theme(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
+    )
+}
+
+pub fn colour(s: Severity) -> egui::Color32 {
+    match s {
+        Severity::Error => egui::Color32::from_rgb(214, 60, 60),
+        Severity::Warning => egui::Color32::from_rgb(200, 135, 20),
+    }
+}
+
+impl App {
+    fn new(file: Option<PathBuf>) -> Self {
+        let project = Project::example();
+        let mut app = App {
+            committed: project.clone(),
+            saved: project.clone(),
+            autosaved: project.clone(),
+            project,
+            path: None,
+            library: files::load_config("library.json"),
+            settings: files::load_config("settings.json"),
+            selected: vec![],
+            pcb_selected: false,
+            art_selected: false,
+            armed: None,
+            clipboard: vec![],
+            view: Default::default(),
+            art: Default::default(),
+            status: "Pick a part on the left, then click on the box. Right-click for more.".into(),
+            new_part: None,
+            show_export: false,
+            show_help: false,
+            show_about: false,
+            recovery: files::load_recovery(),
+            undo: vec![],
+            redo: vec![],
+            autosave_time: 0.0,
+            title: String::new(),
+        };
+        if let Some(f) = file {
+            app.load(f);
+        }
+        app
+    }
+
+    fn apply_theme(&self, ctx: &egui::Context) {
+        use egui::ThemePreference as T;
+        ctx.set_theme(match self.settings.theme {
+            1 => T::Light,
+            2 => T::Dark,
+            _ => T::System,
+        });
+    }
+
+    fn clear_selection(&mut self) {
+        self.selected.clear();
+        self.pcb_selected = false;
+        self.art_selected = false;
+    }
+
+    fn select_part(&mut self, i: usize) {
+        self.clear_selection();
+        self.selected.push(i);
+    }
+
+    fn toggle_part(&mut self, i: usize) {
+        self.pcb_selected = false;
+        self.art_selected = false;
+        match self.selected.iter().position(|&s| s == i) {
+            Some(at) => {
+                self.selected.remove(at);
+            }
+            None => self.selected.push(i),
+        }
+    }
+
+    fn select_all(&mut self) {
+        self.clear_selection();
+        self.selected = (0..self.project.items.len()).collect();
+    }
+
+    /// Record an undo step once an edit (including a whole drag) has finished.
+    fn history(&mut self, busy: bool) {
+        if !busy && self.project != self.committed {
+            self.undo.push(std::mem::replace(&mut self.committed, self.project.clone()));
+            if self.undo.len() > 200 {
+                self.undo.remove(0);
+            }
+            self.redo.clear();
+        }
+    }
+
+    fn step(&mut self, back: bool) {
+        let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
+        if let Some(p) = from.pop() {
+            to.push(std::mem::replace(&mut self.project, p));
+            self.committed = self.project.clone();
+            self.clear_selection();
+        }
+    }
+
+    fn delete_selected(&mut self) {
+        let mut doomed = std::mem::take(&mut self.selected);
+        doomed.sort_unstable();
+        for i in doomed.into_iter().rev() {
+            if i < self.project.items.len() {
+                self.project.items.remove(i);
+            }
+        }
+        if self.pcb_selected {
+            self.project.pcb = None;
+        }
+        if self.art_selected {
+            self.project.artwork = None;
+        }
+        self.clear_selection();
+    }
+
+    fn copy(&mut self, ctx: &egui::Context) {
+        if self.selected.is_empty() {
+            return;
+        }
+        self.clipboard = self.selected.iter().map(|&i| self.project.items[i].clone()).collect();
+        if let Ok(text) = serde_json::to_string(&self.clipboard) {
+            ctx.copy_text(text);
+        }
+        self.status = format!("Copied {} part(s)", self.clipboard.len());
+    }
+
+    /// Add copies with fresh labels, stepped aside if something is there.
+    fn insert(&mut self, items: Vec<Item>) {
+        if items.is_empty() {
+            return;
+        }
+        self.clear_selection();
+        let taken = |p: &Project, it: &Item| p.items.iter().any(|o| o.face == it.face && o.u == it.u && o.v == it.v);
+        let shift = if items.iter().any(|it| taken(&self.project, it)) { 5.0 } else { 0.0 };
+        for mut it in items {
+            it.u += shift;
+            it.label = self.project.next_label(&it.part.prefix);
+            self.project.items.push(it);
+            self.selected.push(self.project.items.len() - 1);
+        }
+    }
+
+    fn duplicate(&mut self) {
+        let copies = self.selected.iter().map(|&i| self.project.items[i].clone()).collect();
+        self.insert(copies);
+    }
+
+    fn rotate_selected(&mut self) {
+        for &i in &self.selected {
+            let it = &mut self.project.items[i];
+            it.turns = (it.turns + 1) % 4;
+        }
+    }
+
+    fn add_pcb(&mut self) {
+        let e = &self.project.enclosure;
+        self.project.pcb = Some(Pcb {
+            width: (2.0 * e.inner_half().0 - 4.0).floor(),
+            length: (e.length * 0.6).round(),
+            x: 0.0,
+            y: -(e.length * 0.12).round(),
+        });
+        self.clear_selection();
+        self.pcb_selected = true;
+    }
+
+    fn centre_pcb(&mut self, x: bool, y: bool) {
+        if let Some(b) = &mut self.project.pcb {
+            if x {
+                b.x = 0.0;
+            }
+            if y {
+                b.y = 0.0;
+            }
+        }
+    }
+
+    fn centre_artwork(&mut self, x: bool, y: bool) {
+        if let Some(a) = &mut self.project.artwork {
+            if x {
+                a.x = 0.0;
+            }
+            if y {
+                a.y = 0.0;
+            }
+        }
+    }
+
+    /// Centre the selected parts on their panel, or on the PCB.
+    fn centre_selected(&mut self, on_pcb: bool, x: bool, y: bool) {
+        let Some(&first) = self.selected.first() else { return };
+        let e = &self.project.enclosure;
+        let centre = match (on_pcb, self.project.pcb, self.project.items[first].face) {
+            (true, Some(b), Face::Front) => (b.x, b.y),
+            (true, ..) => return,
+            (false, _, Face::Front) => (0.0, 0.0),
+            (false, _, face) => stompforge::export::to_sheet(e, face, 0.0, e.depth / 2.0),
+        };
+        centre_group(&mut self.project, &self.selected, centre, x, y);
+    }
+
+    fn add_to_library(&mut self, p: Part) {
+        if parts().iter().any(|b| b.name == p.name) {
+            self.status = "Give the part a new name first.".into();
+            return;
+        }
+        self.library.parts.retain(|x| x.name != p.name);
+        self.status = format!("Added {} to your library", p.name);
+        self.library.parts.push(p);
+        self.save_library();
+    }
+
+    fn define_part(&mut self) {
+        let mut p = parts()[1].clone();
+        p.name = "My part".into();
+        p.prefix = "X".into();
+        self.new_part = Some(p);
+    }
+
+    fn update_title(&mut self, ctx: &egui::Context) {
+        let name = self.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+        let dirty = if self.project != self.saved { " •" } else { "" };
+        let title = format!("{}{dirty} - StompForge", name.unwrap_or_else(|| self.project.title.clone()));
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+    }
+
+    fn dropped_files(&mut self, ctx: &egui::Context) {
+        for f in ctx.input(|i| i.raw.dropped_files.clone()) {
+            let path = f.path().to_path_buf();
+            let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase());
+            match ext.as_deref() {
+                Some("svg") => self.import_artwork(&path),
+                Some("json") if self.may_discard() => self.load(path),
+                Some("json") => {}
+                _ => self.status = "Drop a .json project or a .svg artwork file".into(),
+            }
+        }
+    }
+
+    fn recovery_window(&mut self, ctx: &egui::Context) {
+        let Some(r) = &self.recovery else { return };
+        let title = r.project.title.clone();
+        let mut choice = None;
+        egui::Window::new("Restore unsaved work?")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label(format!("\"{title}\" had changes that were not saved."));
+                ui.horizontal(|ui| {
+                    if ui.add(egui::Button::new("Restore").selected(true)).clicked() {
+                        choice = Some(true);
+                    }
+                    if ui.button("Discard").clicked() {
+                        choice = Some(false);
+                    }
+                });
+            });
+        match choice {
+            Some(true) => {
+                if let Some(r) = self.recovery.take() {
+                    self.path = r.path;
+                    self.project = r.project;
+                    self.committed = self.project.clone();
+                    self.clear_selection();
+                }
+            }
+            Some(false) => {
+                self.recovery = None;
+                files::clear_recovery();
+            }
+            None => {}
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        if ctx.input(|i| i.viewport().close_requested()) {
+            if self.recovery.is_some() {
+                // Keep the recovery copy for next time.
+            } else if self.may_discard() {
+                files::clear_recovery();
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
+        }
+        let modal = self.recovery.is_some() || self.show_export || self.new_part.is_some();
+        if !modal {
+            self.dropped_files(&ctx);
+            self.keys(&ctx);
+        } else if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.show_export = false;
+            self.new_part = None;
+        }
+        egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
+        egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
+        egui::Panel::left("left").default_size(230.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| self.left_panel(ui));
+        });
+        let issues: Vec<Issue> = check(&self.project);
+        egui::Panel::right("right").default_size(290.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| self.right_panel(ui, &issues));
+        });
+        // The panels above may have added or removed items.
+        let issues = check(&self.project);
+        egui::CentralPanel::default().show(ui, |ui| self.canvas(ui, &issues));
+        self.part_window(&ctx);
+        self.export_window(&ctx);
+        self.help_windows(&ctx);
+        self.recovery_window(&ctx);
+        let busy = ctx.input(|i| i.pointer.any_down()) || ctx.egui_wants_keyboard_input();
+        self.history(busy);
+        self.autosave(&ctx);
+        self.update_title(&ctx);
+    }
+}
