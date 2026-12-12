@@ -126,6 +126,7 @@ impl App {
         self.saved = p.clone();
         self.project = p;
         self.clear_selection();
+        self.follow_enclosure();
         self.undo.clear();
         self.redo.clear();
     }

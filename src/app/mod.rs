@@ -13,19 +13,15 @@ use files::{Recovery, Settings};
 use std::path::PathBuf;
 use stompforge::arrange::*;
 use stompforge::check::{Issue, Severity, check};
+use stompforge::library::Library;
 use stompforge::model::*;
-
-/// The user's own parts and enclosures, kept between projects.
-#[derive(Default, serde::Serialize, serde::Deserialize)]
-pub struct Library {
-    pub parts: Vec<Part>,
-    pub enclosures: Vec<Enclosure>,
-}
 
 pub struct App {
     project: Project,
     path: Option<PathBuf>,
     library: Library,
+    /// Name of the library size being edited, which "Save" replaces.
+    entry: String,
     settings: Settings,
     /// Selected parts, the most recently picked last.
     selected: Vec<usize>,
@@ -84,6 +80,7 @@ impl App {
             committed: project.clone(),
             saved: project.clone(),
             autosaved: project.clone(),
+            entry: project.enclosure.name.clone(),
             project,
             path: None,
             library: files::load_config("library.json"),
@@ -119,6 +116,42 @@ impl App {
             2 => T::Dark,
             _ => T::System,
         });
+    }
+
+    /// Point "Save" at the library size matching the current enclosure.
+    fn follow_enclosure(&mut self) {
+        if self.library.contains(&self.project.enclosure.name) {
+            self.entry = self.project.enclosure.name.clone();
+        }
+    }
+
+    fn rotate_enclosure(&mut self) {
+        rotate_enclosure(&mut self.project, self.settings.grid);
+        self.view.fit();
+    }
+
+    fn save_size(&mut self, replace: bool) {
+        let e = self.project.enclosure.clone();
+        let replacing = (replace && self.library.contains(&self.entry)).then(|| self.entry.clone());
+        match self.library.save(replacing.as_deref(), &e) {
+            Ok(()) => {
+                self.entry = e.name.trim().to_string();
+                self.project.enclosure.name = self.entry.clone();
+                self.status = format!("Saved {} to your library", self.entry);
+                self.save_library();
+            }
+            Err(message) => self.status = message,
+        }
+    }
+
+    /// Remove the entry from the library. The project keeps its dimensions.
+    fn delete_size(&mut self) {
+        let name = self.entry.clone();
+        if files::confirm("Delete enclosure size?", &format!("Delete {name} from your library?")) {
+            self.library.delete(&name);
+            self.status = format!("Deleted {name} from your library");
+            self.save_library();
+        }
     }
 
     fn clear_selection(&mut self) {
@@ -165,6 +198,7 @@ impl App {
             to.push(std::mem::replace(&mut self.project, p));
             self.committed = self.project.clone();
             self.clear_selection();
+            self.follow_enclosure();
         }
     }
 
@@ -338,6 +372,7 @@ impl App {
                     self.project = r.project;
                     self.committed = self.project.clone();
                     self.clear_selection();
+                    self.follow_enclosure();
                 }
             }
             Some(false) => {
@@ -371,7 +406,7 @@ impl eframe::App for App {
         }
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
-        egui::Panel::left("left").default_size(230.0).show(ui, |ui| {
+        egui::Panel::left("left").default_size(260.0).show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| self.left_panel(ui));
         });
         let issues: Vec<Issue> = check(&self.project);

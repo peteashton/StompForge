@@ -1,4 +1,4 @@
-# StompForge (version 0.2)
+# StompForge (version 0.3)
 
 Lay out a pedal enclosure first, then get the drill template and the PCB
 placement guide from the same layout.
@@ -15,7 +15,9 @@ The program is left in `target/release/stompforge`. Without a window:
 
 ## Use
 
-- Choose an enclosure, or edit "Dimensions / custom".
+- Choose an enclosure. "Rotate" swaps portrait and landscape.
+- "Edit size" changes dimensions and names: "Save" updates that library entry,
+  "Save as new" adds one, "Delete" removes it.
 - Click a part, then click the face or a side. Shift-click places several.
 - Drag to move. Centres snap to the enclosure and PCB centre lines and to
   other parts; hold Alt to stop snapping.

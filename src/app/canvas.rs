@@ -393,6 +393,9 @@ impl App {
                 ui.separator();
                 ui.menu_button("PCB outline", |ui| self.pcb_entries(ui));
                 ui.menu_button("Artwork", |ui| self.artwork_entries(ui));
+                if entry(ui, true, "Rotate enclosure", None) {
+                    self.rotate_enclosure();
+                }
                 if entry(ui, true, "Fit to window", None) {
                     self.view.fit();
                 }

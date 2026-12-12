@@ -199,6 +199,9 @@ impl App {
             ui.menu_button("Arrange", |ui| {
                 self.arrange_entries(ui);
                 ui.separator();
+                if entry(ui, true, "Rotate enclosure", None) {
+                    self.rotate_enclosure();
+                }
                 ui.menu_button("PCB outline", |ui| self.pcb_entries(ui));
                 ui.menu_button("Artwork", |ui| self.artwork_entries(ui));
             });

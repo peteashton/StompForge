@@ -81,10 +81,16 @@ fn dim(s: Shape) -> String {
 pub fn drill_template(p: &Project) -> Drawing {
     let e = &p.enclosure;
     let (w, l, depth, t) = (e.width, e.length, e.depth, e.taper);
-    let half_w = (w / 2.0 + depth).max(55.0) + 3.0;
-    let top = -l / 2.0 - depth - 16.0;
-    let bottom = l / 2.0 + depth + 12.0;
-    let mut d = Drawing::new((-half_w, top), (2.0 * half_w, bottom - top));
+    // Title above and scale bar below, unless only a side column fits on A4.
+    let cross = (w + 2.0 * depth, l + 2.0 * depth);
+    let beside = cross.1 + 19.0 > 203.0 && cross.0 + 60.0 <= 290.0 && cross.1 <= 203.0;
+    let half_w = (cross.0 / 2.0).max(55.0) + 2.0;
+    let (origin, size) = if beside {
+        ((-cross.0 / 2.0 - 1.0, -cross.1 / 2.0 - 1.0), (cross.0 + 60.0, cross.1 + 2.0))
+    } else {
+        ((-half_w, -cross.1 / 2.0 - 10.0), (2.0 * half_w, cross.1 + 19.0))
+    };
+    let mut d = Drawing::new(origin, size);
 
     // Tabs: hinge on the face edge, a little wider at the rim for the draft.
     for face in [Face::Top, Face::Bottom, Face::Left, Face::Right] {
@@ -114,16 +120,29 @@ pub fn drill_template(p: &Project) -> Drawing {
         d.text((c.0, c.1 + sh / 2.0 + 2.0), 1.6, &format!("{} {}", it.label, dim(real)));
     }
 
-    d.text((0.0, top + 2.0), 3.0, &p.title);
-    d.text((0.0, top + 6.5), 2.0, &e.name);
-    d.text((0.0, top + 10.5), 2.0, "Print at 100% - check the 50 mm bar");
-    let y = bottom - 6.0;
-    d.line((-25.0, y), (25.0, y), Ink::Cut);
-    for i in 0..=5 {
-        let x = -25.0 + 10.0 * i as f64;
-        d.line((x, y - 1.5), (x, y + 1.5), Ink::Cut);
+    // Centre of the title, top of the title, and the scale bar's position.
+    let (tx, ty, bar) = if beside {
+        let x = cross.0 / 2.0 + 29.0;
+        (x, -cross.1 / 2.0 + 2.0, (x, -cross.1 / 2.0 + 24.0))
+    } else {
+        (0.0, -cross.1 / 2.0 - 9.2, (0.0, cross.1 / 2.0 + 4.0))
+    };
+    d.text((tx, ty), 3.0, &p.title);
+    d.text((tx, ty + 4.2), 1.8, &e.name);
+    if beside {
+        d.text((tx, ty + 9.0), 2.0, "Print at 100%");
+        d.text((tx, ty + 12.5), 2.0, "Check the 50 mm bar");
+    } else {
+        // One line under the name would reach the top tab.
+        d.text((tx, ty + 6.8), 1.6, "Print at 100% - check the 50 mm bar");
     }
-    d.text((0.0, y + 2.5), 1.8, "50 mm");
+    let (bx, by) = bar;
+    d.line((bx - 25.0, by), (bx + 25.0, by), Ink::Cut);
+    for i in 0..=5 {
+        let x = bx - 25.0 + 10.0 * i as f64;
+        d.line((x, by - 1.5), (x, by + 1.5), Ink::Cut);
+    }
+    d.text((bx, by + 2.5), 1.8, "50 mm");
     d
 }
 

@@ -189,3 +189,26 @@ pub fn resize_pcb(b: Pcb, handle: (i8, i8), to: (f64, f64), grid: f64) -> Pcb {
     let (y, length) = side(b.y, b.length, handle.1, to.1);
     Pcb { x, y, width, length }
 }
+
+/// Turn the enclosure between portrait and landscape. Parts stay on their
+/// panels (so a footswitch stays at the bottom) and keep their relative
+/// places, rounded to `grid`. The PCB outline turns with the box.
+pub fn rotate_enclosure(p: &mut Project, grid: f64) {
+    let old = p.enclosure.clone();
+    p.enclosure = old.rotated();
+    let (kx, ky) = (p.enclosure.width / old.width, p.enclosure.length / old.length);
+    let scale = |v: f64, k: f64| to_grid(v * k, grid);
+    for it in &mut p.items {
+        match it.face {
+            Face::Front => (it.u, it.v) = (scale(it.u, kx), scale(it.v, ky)),
+            Face::Top | Face::Bottom => it.u = scale(it.u, kx),
+            Face::Left | Face::Right => it.u = scale(it.u, ky),
+        }
+    }
+    if let Some(b) = &mut p.pcb {
+        *b = Pcb { width: b.length, length: b.width, x: scale(b.x, kx), y: scale(b.y, ky) };
+    }
+    if let Some(a) = &mut p.artwork {
+        (a.x, a.y) = (scale(a.x, kx), scale(a.y, ky));
+    }
+}

@@ -93,41 +93,7 @@ fn section(ui: &mut Ui, title: &str, open: bool, body: impl FnOnce(&mut Ui)) {
 impl App {
     pub fn left_panel(&mut self, ui: &mut Ui) {
         ui.heading("Enclosure");
-        let presets: Vec<Enclosure> = enclosures().into_iter().chain(self.library.enclosures.clone()).collect();
-        egui::ComboBox::from_id_salt("enclosure")
-            .width(ui.available_width() - 8.0)
-            .selected_text(self.project.enclosure.name.clone())
-            .show_ui(ui, |ui| {
-                for e in &presets {
-                    ui.selectable_value(&mut self.project.enclosure, e.clone(), &e.name);
-                }
-            });
-        ui.collapsing("Dimensions / custom", |ui| {
-            let mut e = self.project.enclosure.clone();
-            egui::Grid::new("dims").show(ui, |ui| {
-                ui.label("Name");
-                ui.add(egui::TextEdit::singleline(&mut e.name).desired_width(90.0));
-                ui.end_row();
-                num(ui, "Width", &mut e.width, 20.0..=500.0);
-                num(ui, "Height", &mut e.length, 20.0..=500.0);
-                num(ui, "Depth", &mut e.depth, 10.0..=200.0);
-                num(ui, "Wall", &mut e.wall, 0.0..=10.0);
-                num(ui, "Draft per side", &mut e.taper, 0.0..=10.0);
-                num(ui, "Corner boss", &mut e.boss, 0.0..=20.0);
-                num(ui, "Corner radius", &mut e.corner_radius, 0.0..=30.0);
-            });
-            // An edited preset must not keep claiming to be that preset.
-            if e != self.project.enclosure && presets.iter().any(|p| p.name == e.name) {
-                e.name = format!("{} (modified)", e.name);
-            }
-            self.project.enclosure = e;
-            if ui.button("Keep in my library").clicked() {
-                let e = self.project.enclosure.clone();
-                self.library.enclosures.retain(|x| x.name != e.name);
-                self.library.enclosures.push(e);
-                self.save_library();
-            }
-        });
+        self.enclosure_panel(ui);
         ui.separator();
         ui.heading("Parts");
         let builtin = parts();
@@ -160,6 +126,65 @@ impl App {
         if ui.button("Define a new part…").clicked() {
             self.define_part();
         }
+    }
+
+    fn enclosure_panel(&mut self, ui: &mut Ui) {
+        let sizes = self.library.sizes();
+        egui::ComboBox::from_id_salt("enclosure")
+            .width(ui.available_width() - 8.0)
+            .selected_text(self.project.enclosure.name.clone())
+            .show_ui(ui, |ui| {
+                for size in &sizes {
+                    let on = self.project.enclosure.upright() == *size;
+                    if ui.selectable_label(on, &size.name).clicked() {
+                        // Keep the orientation the user is working in.
+                        self.project.enclosure = if self.project.enclosure.turned { size.rotated() } else { size.clone() };
+                        self.entry = size.name.clone();
+                    }
+                }
+            });
+        let e = &self.project.enclosure;
+        let shape = if e.width > e.length { "landscape" } else { "portrait" };
+        ui.horizontal(|ui| {
+            if ui.button("Rotate").on_hover_text("Swap between portrait and landscape").clicked() {
+                self.rotate_enclosure();
+            }
+            ui.weak(shape);
+        });
+        egui::CollapsingHeader::new("Edit size").show(ui, |ui| {
+            let e = &mut self.project.enclosure;
+            egui::Grid::new("dims").show(ui, |ui| {
+                ui.label("Name");
+                ui.add(egui::TextEdit::singleline(&mut e.name).desired_width(140.0));
+                ui.end_row();
+                num(ui, "Width", &mut e.width, 20.0..=500.0);
+                num(ui, "Height", &mut e.length, 20.0..=500.0);
+                num(ui, "Depth", &mut e.depth, 10.0..=200.0);
+                num(ui, "Wall", &mut e.wall, 0.0..=10.0);
+                num(ui, "Draft per side", &mut e.taper, 0.0..=10.0);
+                num(ui, "Corner boss", &mut e.boss, 0.0..=20.0);
+                num(ui, "Corner radius", &mut e.corner_radius, 0.0..=30.0);
+            });
+            let known = self.library.contains(&self.entry);
+            ui.horizontal(|ui| {
+                let save = ui.add_enabled(known, egui::Button::new("Save"));
+                if save.on_hover_text(format!("Change \"{}\" in your library", self.entry)).clicked() {
+                    self.save_size(true);
+                }
+                let new = ui.button("Save as new");
+                if new.on_hover_text("Add to your library under a different name").clicked() {
+                    self.save_size(false);
+                }
+                if ui.add_enabled(known, egui::Button::new("Delete")).clicked() {
+                    self.delete_size();
+                }
+            });
+            if self.library.built_in_changed() && ui.button("Restore Hammond sizes").clicked() {
+                self.library.restore_built_in();
+                self.status = "Built-in sizes restored".into();
+                self.save_library();
+            }
+        });
     }
 
     fn selection_panel(&mut self, ui: &mut Ui) {
@@ -202,7 +227,7 @@ impl App {
                 });
                 ui.collapsing("Part dimensions", |ui| {
                     egui::Grid::new("part").show(ui, |ui| part_editor(ui, &mut it.part));
-                    if ui.button("Keep in my library").clicked() {
+                    if ui.button("Save").on_hover_text("Save to your library (under a name of its own)").clicked() {
                         keep = Some(it.part.clone());
                     }
                 });

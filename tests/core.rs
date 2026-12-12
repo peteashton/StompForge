@@ -1,6 +1,7 @@
 use stompforge::arrange::*;
 use stompforge::check::{check, overlap, Severity};
 use stompforge::export::*;
+use stompforge::library::Library;
 use stompforge::model::*;
 
 fn errors(p: &Project) -> Vec<String> {
@@ -140,4 +141,52 @@ fn pcb_resizes_from_one_edge() {
     let r = resize_pcb(b, (1, 0), (30.4, 0.0), 1.0);
     assert_eq!((r.width, r.x), (50.0, 5.0));
     assert_eq!((r.length, r.y), (60.0, 0.0));
+}
+
+#[test]
+fn rotating_keeps_panels_and_can_be_undone_by_rotating_back() {
+    let mut p = Project::example();
+    let before = p.clone();
+    rotate_enclosure(&mut p, 0.0);
+    assert!(p.enclosure.turned && p.enclosure.width == before.enclosure.length);
+    assert!(p.items.iter().zip(&before.items).all(|(a, b)| a.face == b.face));
+    rotate_enclosure(&mut p, 0.0);
+    assert_eq!(p.enclosure, before.enclosure);
+    for (a, b) in p.items.iter().zip(&before.items) {
+        assert!((a.u - b.u).abs() < 1e-9 && (a.v - b.v).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn every_built_in_template_fits_a4_either_way_round() {
+    for size in enclosures() {
+        for e in [size.clone(), size.rotated()] {
+            let name = format!("{} {}x{}", e.name, e.width, e.length);
+            let d = drill_template(&Project { enclosure: e, ..Default::default() });
+            let (w, h) = d.size;
+            assert!((w <= 210.0 && h <= 297.0) || (w <= 297.0 && h <= 210.0), "{name}: {w}x{h}");
+        }
+    }
+}
+
+#[test]
+fn library_sizes_can_be_changed_renamed_and_deleted() {
+    let mut lib = Library::default();
+    let count = lib.sizes().len();
+    let mut e = enclosures().remove(1);
+    // Editing a built-in replaces it in place, stored portrait.
+    e.depth = 28.0;
+    lib.save(Some(&e.name.clone()), &e.rotated()).unwrap();
+    assert_eq!(lib.sizes().len(), count);
+    assert_eq!(lib.sizes()[1], e);
+    // Renaming moves it; a clash is refused.
+    let old = e.name.clone();
+    e.name = "My 1590B".into();
+    lib.save(Some(&old), &e).unwrap();
+    assert!(!lib.contains(&old) && lib.contains("My 1590B"));
+    assert!(lib.save(None, &e).is_err());
+    lib.delete("My 1590B");
+    assert_eq!(lib.sizes().len(), count - 1);
+    lib.restore_built_in();
+    assert_eq!(lib.sizes(), enclosures());
 }

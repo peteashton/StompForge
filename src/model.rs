@@ -49,11 +49,22 @@ pub struct Enclosure {
     /// Side of the square lost to the lid-screw boss in each inside corner.
     pub boss: f64,
     pub corner_radius: f64,
+    /// Turned a quarter from the way it is stored in the library.
+    #[serde(default)]
+    pub turned: bool,
 }
 
 impl Enclosure {
     fn new(n: &str, width: f64, length: f64, depth: f64, wall: f64, taper: f64, boss: f64, r: f64) -> Self {
-        Enclosure { name: n.into(), width, length, depth, wall, taper, boss, corner_radius: r }
+        Enclosure { name: n.into(), width, length, depth, wall, taper, boss, corner_radius: r, turned: false }
+    }
+    /// The same box turned a quarter: portrait to landscape or back.
+    pub fn rotated(&self) -> Enclosure {
+        Enclosure { width: self.length, length: self.width, turned: !self.turned, ..self.clone() }
+    }
+    /// As stored in the library.
+    pub fn upright(&self) -> Enclosure {
+        if self.turned { self.rotated() } else { self.clone() }
     }
     /// Half extents of the inside cavity at the face.
     pub fn inner_half(&self) -> (f64, f64) {
