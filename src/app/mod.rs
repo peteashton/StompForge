@@ -339,9 +339,9 @@ impl App {
             let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase());
             match ext.as_deref() {
                 Some("svg") => self.import_artwork(&path),
-                Some("json") if self.may_discard() => self.load(path),
-                Some("json") => {}
-                _ => self.status = "Drop a .json project or a .svg artwork file".into(),
+                Some("stomp" | "json") if self.may_discard() => self.load(path),
+                Some("stomp" | "json") => {}
+                _ => self.status = "Drop a .stomp project or a .svg artwork file".into(),
             }
         }
     }

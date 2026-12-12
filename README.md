@@ -1,4 +1,4 @@
-# StompForge (version 0.3)
+# StompForge (version 0.4)
 
 Lay out a pedal enclosure first, then get the drill template and the PCB
 placement guide from the same layout.
@@ -11,7 +11,7 @@ Install Rust from <https://rustup.rs>, then in this folder:
 
 The program is left in `target/release/stompforge`. Without a window:
 
-    cargo run --release -- export examples/example-1590bb.json out
+    cargo run --release -- export examples/example-1590bb.stomp out
 
 ## Use
 
@@ -30,7 +30,9 @@ The program is left in `target/release/stompforge`. Without a window:
 - Help > Mouse and keyboard lists the rest.
 - File > Export lets you choose which files to write.
 
-Projects, including their artwork, are saved as single `.json` files. Unsaved
+Projects, including their artwork, are saved as single `.stomp` files
+(gzip-compressed JSON; `gunzip -c file.stomp` shows the contents). Projects
+saved as `.json` by earlier versions still open. Unsaved
 work is copied aside as you go and offered back after a crash.
 
 | File | Use |

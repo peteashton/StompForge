@@ -3,6 +3,7 @@ use stompforge::check::{check, overlap, Severity};
 use stompforge::export::*;
 use stompforge::library::Library;
 use stompforge::model::*;
+use stompforge::project_file;
 
 fn errors(p: &Project) -> Vec<String> {
     check(p).into_iter().filter(|i| i.severity == Severity::Error).map(|i| i.message).collect()
@@ -92,7 +93,7 @@ fn only_chosen_files_are_exported() {
 
 #[test]
 fn old_projects_without_artwork_still_open() {
-    let p: Project = serde_json::from_str(include_str!("../examples/example-1590bb.json")).unwrap();
+    let p: Project = serde_json::from_str(include_str!("old-project.json")).unwrap();
     assert!(p.artwork.is_none());
 }
 
@@ -189,4 +190,27 @@ fn library_sizes_can_be_changed_renamed_and_deleted() {
     assert_eq!(lib.sizes().len(), count - 1);
     lib.restore_built_in();
     assert_eq!(lib.sizes(), enclosures());
+}
+
+#[test]
+fn stomp_files_are_compressed_and_round_trip() {
+    let p = Project::example();
+    let path = std::env::temp_dir().join(format!("stompforge-{}.stomp", std::process::id()));
+    project_file::write(&path, &p).unwrap();
+    // Saving again replaces the file.
+    project_file::write(&path, &p).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(bytes.starts_with(&[0x1f, 0x8b]) && bytes.len() < serde_json::to_vec(&p).unwrap().len() / 2);
+    assert_eq!(project_file::read(&path).unwrap(), p);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn old_json_and_bad_files() {
+    let old = include_bytes!("../examples/example-1590bb.stomp");
+    assert!(project_file::decode(old).is_ok());
+    let json = serde_json::to_vec_pretty(&Project::example()).unwrap();
+    assert_eq!(project_file::decode(&json).unwrap(), Project::example());
+    assert!(project_file::decode(b"nonsense").is_err());
+    assert!(project_file::decode(&old[..old.len() / 2]).is_err());
 }

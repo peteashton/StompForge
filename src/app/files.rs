@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use stompforge::export::{ExportFile, export};
 use stompforge::model::*;
+use stompforge::project_file::{self, EXTENSION};
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -64,8 +65,13 @@ pub fn clear_recovery() {
     }
 }
 
-fn json_dialog() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("StompForge project", &["json"])
+fn project_dialog(extensions: &[&str]) -> rfd::FileDialog {
+    rfd::FileDialog::new().add_filter("StompForge project", extensions)
+}
+
+/// True for the current format, as opposed to an old `.json` project.
+fn is_stomp(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
 }
 
 pub fn confirm(title: &str, text: &str) -> bool {
@@ -147,14 +153,14 @@ impl App {
 
     pub fn open_dialog(&mut self) {
         if self.may_discard() {
-            if let Some(f) = json_dialog().pick_file() {
+            if let Some(f) = project_dialog(&[EXTENSION, "json"]).pick_file() {
                 self.load(f);
             }
         }
     }
 
     pub fn load(&mut self, path: PathBuf) {
-        match read_json::<Project>(&path) {
+        match project_file::read(&path) {
             Ok(p) => {
                 self.set_project(p);
                 clear_recovery();
@@ -168,11 +174,18 @@ impl App {
 
     pub fn save(&mut self, choose: bool) {
         let path = match (&self.path, choose) {
-            (Some(p), false) => Some(p.clone()),
-            _ => json_dialog().set_file_name(format!("{}.json", self.project.title)).save_file(),
+            (Some(p), false) if is_stomp(p) => Some(p.clone()),
+            // A new project, or an old .json one: ask where the .stomp goes.
+            _ => {
+                let mut dialog = project_dialog(&[EXTENSION]).set_file_name(format!("{}.{EXTENSION}", self.project.title));
+                if let Some(dir) = self.path.as_ref().and_then(|p| p.parent()) {
+                    dialog = dialog.set_directory(dir);
+                }
+                dialog.save_file()
+            }
         };
         let Some(path) = path else { return };
-        match write_json(&path, &self.project) {
+        match project_file::write(&path, &self.project) {
             Ok(()) => {
                 self.saved = self.project.clone();
                 clear_recovery();
