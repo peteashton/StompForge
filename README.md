@@ -16,11 +16,11 @@ The program is left in `target/release/stompforge`. Without a window:
 ## Use
 
 - Choose an enclosure. "Rotate" swaps portrait and landscape.
-- "Edit size" changes dimensions and names: "Save" updates that library entry,
+- "Enclosure details" changes dimensions and names: "Save" updates that library entry,
   "Save as new" adds one, "Delete" removes it.
 - Click a part, then click the face or a side. It follows the pointer with the
   same snapping and fit warnings as a dragged part. Shift-click places several.
-- Drag to move. Centres snap to the enclosure and PCB centre lines and to
+- Drag to move, including from one panel to another. Centres snap to the enclosure and PCB centre lines and to
   other parts; hold Alt to stop snapping. On a side panel they also snap to
   parts on the opposite side, to line up pairs of jacks.
 - Shift or Cmd/Ctrl-click, or drag a box over empty space, to select several,

@@ -149,7 +149,7 @@ impl App {
     fn snapped(&self, c: (f64, f64), face: Face, moving: &[usize], map: Map, alt: bool) -> (f64, f64, Vec<Target>) {
         let guides = if self.settings.guides && !alt { targets(&self.project, face, moving) } else { vec![] };
         let grid = if alt { 0.0 } else { self.settings.grid };
-        snap(c, &guides, map.tol(), grid)
+        snap_on(&self.project.enclosure, face, c, &guides, map.tol(), grid)
     }
 
     /// Where the armed part would go with the pointer at `m`, and the guides
@@ -225,12 +225,13 @@ impl App {
             Drag::Parts { lead, grab, start } => {
                 let moving: Vec<usize> = start.iter().map(|s| s.0).collect();
                 if let Some(&(_, from)) = start.iter().find(|s| s.0 == *lead) {
-                    let face = self.project.items[*lead].face;
+                    let centre = (m.0 + grab.0, m.1 + grab.1);
+                    // The parts belong to whichever panel the one being held
+                    // is over; off the box, they stay on the last one.
+                    let face = panel_at(&self.project.enclosure, centre.0, centre.1).map_or(self.project.items[*lead].face, |p| p.0);
                     self.view.face = face;
-                    let (x, y, hits) = self.snapped((m.0 + grab.0, m.1 + grab.1), face, &moving, map, alt);
-                    for &(i, p) in start {
-                        set_sheet_pos(&mut self.project, i, p.0 + x - from.0, p.1 + y - from.1);
-                    }
+                    let (x, y, hits) = self.snapped(centre, face, &moving, map, alt);
+                    move_to(&mut self.project, start, face, x - from.0, y - from.1);
                     self.view.guides = hits;
                 }
             }

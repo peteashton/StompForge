@@ -93,6 +93,31 @@ pub fn snap(c: (f64, f64), targets: &[Target], tol: f64, grid: f64) -> (f64, f64
     (x, y, hits)
 }
 
+/// `snap` for a part on a panel. The grid is measured from the panel's own
+/// origin, so positions along and down a side come out as whole steps.
+pub fn snap_on(e: &Enclosure, face: Face, c: (f64, f64), targets: &[Target], tol: f64, grid: f64) -> (f64, f64, Vec<Target>) {
+    let o = to_sheet(e, face, 0.0, 0.0);
+    let shift = |t: &Target, by: f64| Target {
+        at: t.at + by * match t.axis {
+            Axis::X => o.0,
+            Axis::Y => o.1,
+        },
+        ..*t
+    };
+    let local: Vec<Target> = targets.iter().map(|t| shift(t, -1.0)).collect();
+    let (x, y, hits) = snap((c.0 - o.0, c.1 - o.1), &local, tol, grid);
+    (x + o.0, y + o.1, hits.iter().map(|t| shift(t, 1.0)).collect())
+}
+
+/// Carry parts to where a drag has taken them, which may be another panel.
+/// `start` holds each part's sheet position when the drag began.
+pub fn move_to(p: &mut Project, start: &[(usize, (f64, f64))], face: Face, dx: f64, dy: f64) {
+    for &(i, (x, y)) in start {
+        p.items[i].face = face;
+        set_sheet_pos(p, i, x + dx, y + dy);
+    }
+}
+
 pub fn sheet_pos(p: &Project, i: usize) -> (f64, f64) {
     let it = &p.items[i];
     to_sheet(&p.enclosure, it.face, it.u, it.v)

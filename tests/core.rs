@@ -140,6 +140,21 @@ fn side_panels_offer_guides_from_the_opposite_side() {
 }
 
 #[test]
+fn parts_can_be_dragged_to_another_panel() {
+    let mut p = Project::example();
+    let e = p.enclosure.clone();
+    let start = [(0, sheet_pos(&p, 0))];
+    let goal = to_sheet(&e, Face::Top, -20.0, 15.0);
+    move_to(&mut p, &start, Face::Top, goal.0 - start[0].1.0, goal.1 - start[0].1.1);
+    let it = &p.items[0];
+    assert_eq!((it.face, it.u.round(), it.v.round()), (Face::Top, -20.0, 15.0));
+    // The grid counts from the panel, though its edge is at 59.75 mm.
+    let near = to_sheet(&e, Face::Top, 10.2, 8.9);
+    let (x, y, _) = snap_on(&e, Face::Top, near, &[], 0.5, 1.0);
+    assert_eq!(from_sheet(&e, Face::Top, x, y), (10.0, 9.0));
+}
+
+#[test]
 fn snapping_prefers_guides_to_the_grid() {
     let t = [Target { axis: Axis::X, at: 0.0, source: Source::Enclosure }, Target { axis: Axis::Y, at: 3.3, source: Source::Item(2) }];
     let (x, y, hits) = snap((0.8, 9.6), &t, 1.5, 1.0);

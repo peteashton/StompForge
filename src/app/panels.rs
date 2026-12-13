@@ -151,7 +151,7 @@ impl App {
             }
             ui.weak(shape);
         });
-        egui::CollapsingHeader::new("Edit size").show(ui, |ui| {
+        egui::CollapsingHeader::new("Enclosure details").show(ui, |ui| {
             let e = &mut self.project.enclosure;
             egui::Grid::new("dims").show(ui, |ui| {
                 ui.label("Name");
