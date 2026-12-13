@@ -8,6 +8,7 @@ mod panels;
 mod platform;
 mod print;
 mod theme;
+mod toolbox;
 mod widgets;
 
 use eframe::egui;
@@ -30,6 +31,8 @@ pub struct App {
     pcb_selected: bool,
     art_selected: bool,
     armed: Option<Part>,
+    flyout: Option<toolbox::Flyout>,
+    show_enclosure: bool,
     clipboard: Vec<Item>,
     view: canvas::View,
     art: art::ArtCache,
@@ -105,10 +108,12 @@ impl App {
             pcb_selected: false,
             art_selected: false,
             armed: None,
+            flyout: None,
+            show_enclosure: false,
             clipboard: vec![],
             view: Default::default(),
             art: Default::default(),
-            status: "Pick a part on the left, then click on the box. Right-click for more.".into(),
+            status: "Pick a tool on the left, then click on the box. Right-click for more.".into(),
             new_part: None,
             show_export: false,
             print: None,
@@ -279,9 +284,10 @@ impl App {
 
     fn add_pcb(&mut self) {
         let e = &self.project.enclosure;
+        let (most_w, most_l) = e.pcb_max.unwrap_or((f64::MAX, f64::MAX));
         self.project.pcb = Some(Pcb {
-            width: (2.0 * e.inner_half().0 - 4.0).floor(),
-            length: (e.length * 0.6).round(),
+            width: (2.0 * e.inner_half().0 - 4.0).min(most_w).floor(),
+            length: (e.length * 0.6).min(most_l).round(),
             x: 0.0,
             y: -(e.length * 0.12).round(),
         });
@@ -417,6 +423,11 @@ impl eframe::App for App {
                 self.new_part = None;
             }
         }
+        // Before the shortcuts below use up the key. Escape shuts an open list
+        // first, then the enclosure window.
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.flyout.is_none() && !egui::Popup::is_any_open(&ctx) {
+            self.show_enclosure = false;
+        }
         let modal = self.recovery.is_some() || self.pending.is_some() || self.show_export || self.print.is_some() || self.new_part.is_some();
         if !modal {
             self.dropped_files(&ctx);
@@ -428,8 +439,9 @@ impl eframe::App for App {
         }
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
-        egui::Panel::left("left").default_size(260.0).show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| self.left_panel(ui));
+        egui::Panel::left("tools").resizable(false).exact_size(self.toolbox_width()).show(ui, |ui| {
+            let bar = egui::scroll_area::ScrollBarVisibility::AlwaysHidden;
+            egui::ScrollArea::vertical().scroll_bar_visibility(bar).show(ui, |ui| self.toolbox(ui));
         });
         let issues: Vec<Issue> = check(&self.project);
         egui::Panel::right("right").default_size(290.0).show(ui, |ui| {
@@ -438,6 +450,7 @@ impl eframe::App for App {
         // The panels above may have added or removed items.
         let issues = check(&self.project);
         egui::CentralPanel::default().show(ui, |ui| self.canvas(ui, &issues));
+        self.enclosure_window(&ctx);
         self.part_window(&ctx);
         self.export_window(&ctx);
         self.print_window(&ctx);

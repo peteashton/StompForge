@@ -187,8 +187,9 @@ fn rotating_keeps_panels_and_can_be_undone_by_rotating_back() {
 }
 
 #[test]
-fn every_built_in_template_fits_a4_either_way_round() {
-    for size in enclosures() {
+fn popular_templates_fit_a4_either_way_round() {
+    for part in ["1590A", "1590B", "1590N1", "1590BB", "1590XX", "1590DD"] {
+        let size = hammond(part);
         for e in [size.clone(), size.rotated()] {
             let name = format!("{} {}x{}", e.name, e.width, e.length);
             let d = drill_template(&Project { enclosure: e, ..Default::default() });
@@ -199,15 +200,38 @@ fn every_built_in_template_fits_a4_either_way_round() {
 }
 
 #[test]
+fn sizes_follow_hammonds_table_smallest_first() {
+    let all = enclosures();
+    assert_eq!(all.len(), 37);
+    assert!(all.windows(2).all(|p| p[0].volume() <= p[1].volume()));
+    assert_eq!(all.first().unwrap().name, "Hammond 1590H");
+    assert_eq!(all.last().unwrap().name, "Hammond 1590F");
+    let n1 = hammond("1590N1");
+    assert_eq!(n1.name, "Hammond 1590N1 (125B)");
+    assert_eq!(n1.overall(), (66.0, 121.0, 40.0));
+    // The drilled face is within half a millimetre of the measured one.
+    let bb = hammond("1590BB");
+    assert!((bb.width - 91.4).abs() <= 0.5 && (bb.length - 116.9).abs() <= 0.5 && bb.depth == 30.0);
+    assert_eq!(bb.rotated().pcb_max, Some((110.66, 85.16)));
+
+    let mut p = Project::example();
+    let too_big = |p: &Project| check(p).iter().any(|i| i.message.contains("Hammond's maximum"));
+    assert!(!too_big(&p));
+    p.pcb.as_mut().unwrap().width = 86.0;
+    assert!(too_big(&p));
+}
+
+#[test]
 fn library_sizes_can_be_changed_renamed_and_deleted() {
     let mut lib = Library::default();
     let count = lib.sizes().len();
-    let mut e = enclosures().remove(1);
-    // Editing a built-in replaces it in place, stored portrait.
+    let mut e = hammond("1590B");
+    let named = |lib: &Library, name: &str| lib.sizes().into_iter().find(|s| s.name == name);
+    // Editing a built-in replaces it, stored portrait.
     e.depth = 28.0;
     lib.save(Some(&e.name.clone()), &e.rotated()).unwrap();
     assert_eq!(lib.sizes().len(), count);
-    assert_eq!(lib.sizes()[1], e);
+    assert_eq!(named(&lib, &e.name), Some(e.clone()));
     // Renaming moves it; a clash is refused.
     let old = e.name.clone();
     e.name = "My 1590B".into();

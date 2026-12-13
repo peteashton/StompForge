@@ -19,12 +19,16 @@ pub struct Settings {
     pub grid: f64,
     pub guides: bool,
     pub knobs: bool,
+    /// Columns in the toolbox, 1 or 2.
+    pub tool_columns: u8,
+    /// The variant last picked from each tool.
+    pub tools: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         let export = ["drill-template.pdf", "pcb-controls.svg", "pcb-keepouts.svg"];
-        Settings { print: Default::default(), recent: vec![], export: export.map(String::from).to_vec(), theme: 0, grid: 1.0, guides: true, knobs: true }
+        Settings { print: Default::default(), recent: vec![], export: export.map(String::from).to_vec(), theme: 0, grid: 1.0, guides: true, knobs: true, tool_columns: 1, tools: Default::default() }
     }
 }
 

@@ -229,7 +229,7 @@ impl App {
                             }
                         });
                         if !page.fits {
-                            ui.colored_label(ui.visuals().error_fg_color, "Too big for this paper: the edges will be cut off. Try A3.");
+                            ui.colored_label(ui.visuals().error_fg_color, "Too big for this paper: the edges will be cut off. Try a larger size.");
                         }
                     });
                 });

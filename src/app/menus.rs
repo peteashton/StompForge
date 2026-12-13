@@ -220,7 +220,13 @@ impl App {
                     self.view.fit();
                 }
                 ui.separator();
-                let mut changed = ui.checkbox(&mut self.settings.guides, "Snap to guides").changed();
+                let mut two = self.settings.tool_columns > 1;
+                let mut changed = ui.checkbox(&mut two, "Two-column toolbox").changed();
+                self.settings.tool_columns = if two { 2 } else { 1 };
+                if entry(ui, true, "Enclosure…", None) {
+                    self.show_enclosure = true;
+                }
+                changed |= ui.checkbox(&mut self.settings.guides, "Snap to guides").changed();
                 changed |= ui.checkbox(&mut self.settings.knobs, "Show knobs").changed();
                 ui.menu_button("Grid", |ui| {
                     for (v, n) in [(0.0, "Off"), (0.1, "0.1 mm"), (0.5, "0.5 mm"), (1.0, "1 mm"), (1.27, "1.27 mm"), (2.54, "2.54 mm")] {
@@ -312,7 +318,8 @@ impl App {
         if pressed(CMD, Key::Num0) {
             self.view.fit();
         }
-        if pressed(Modifiers::NONE, Key::Escape) {
+        // An open dropdown or menu gets Escape first.
+        if !egui::Popup::is_any_open(ctx) && pressed(Modifiers::NONE, Key::Escape) {
             self.armed = None;
             self.clear_selection();
         }
@@ -347,7 +354,8 @@ impl App {
         egui::Window::new("Mouse and keyboard").open(&mut self.show_help).collapsible(false).resizable(false).show(ctx, |ui| {
             egui::Grid::new("help").striped(true).show(ui, |ui| {
                 for (what, how) in [
-                    ("Place a part", "Pick it on the left, click the box (Shift keeps it picked)".to_string()),
+                    ("Place a part", "Pick its tool, click the box (Shift keeps it picked)".to_string()),
+                    ("Other variants", "Hold or right-click a tool".to_string()),
                     ("Move", "Drag, or use the arrow keys (Shift for ten steps)".to_string()),
                     ("Select several", format!("Shift or {cmd}-click, or drag a box over empty space")),
                     ("Move without snapping", "Hold Alt while dragging".to_string()),

@@ -23,6 +23,8 @@ impl Library {
             .map(|b| self.enclosures.iter().find(|e| e.name == b.name).unwrap_or(b).clone())
             .collect();
         out.extend(self.enclosures.iter().filter(|e| built_in.iter().all(|b| b.name != e.name)).cloned());
+        // Smallest first; the user's own sizes take their place in the list.
+        out.sort_by(|a, b| a.volume().total_cmp(&b.volume()));
         out
     }
 

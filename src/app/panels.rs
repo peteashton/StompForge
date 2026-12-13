@@ -45,7 +45,7 @@ fn part_editor(ui: &mut Ui, p: &mut Part) {
     ui.label("Name");
     ui.text_edit_singleline(&mut p.name);
     ui.end_row();
-    ui.label("Label prefix");
+    ui.label("Label prefix").on_hover_text("Also chooses the tool: RV pots, SW switches, D LEDs, FS footswitches, J jacks, DC power");
     ui.text_edit_singleline(&mut p.prefix);
     ui.end_row();
     // Drill sizes are often given to a tenth of a millimetre.
@@ -91,59 +91,25 @@ fn section(ui: &mut Ui, title: &str, open: bool, body: impl FnOnce(&mut Ui)) {
 }
 
 impl App {
-    pub fn left_panel(&mut self, ui: &mut Ui) {
-        ui.heading("Enclosure");
-        self.enclosure_panel(ui);
-        ui.separator();
-        ui.heading("Parts");
-        let builtin = parts();
-        let mine = self.library.parts.clone();
-        for (i, p) in builtin.iter().chain(mine.iter()).enumerate() {
-            let on = self.armed.as_ref() == Some(p);
-            let r = ui.selectable_label(on, &p.name);
-            if r.clicked() {
-                self.armed = (!on).then(|| p.clone());
-            }
-            r.context_menu(|ui| {
-                if ui.button("Add to the middle of the face").clicked() {
-                    let at = self.project.add(p.clone(), Face::Front, 0.0, 0.0);
-                    self.select_part(at);
-                    ui.close();
-                }
-                if ui.button("New part based on this…").clicked() {
-                    let mut copy = p.clone();
-                    copy.name = format!("{} (mine)", p.name);
-                    self.new_part = Some(copy);
-                    ui.close();
-                }
-                if i >= builtin.len() && ui.button("Remove from my library").clicked() {
-                    self.library.parts.remove(i - builtin.len());
-                    self.save_library();
-                    ui.close();
-                }
-            });
-        }
-        if ui.button("Define a new part…").clicked() {
-            self.define_part();
-        }
-    }
-
-    fn enclosure_panel(&mut self, ui: &mut Ui) {
+    pub fn enclosure_panel(&mut self, ui: &mut Ui) {
         let sizes = self.library.sizes();
         egui::ComboBox::from_id_salt("enclosure")
             .width(ui.available_width() - 8.0)
+            .height(420.0)
             .selected_text(self.project.enclosure.name.clone())
             .show_ui(ui, |ui| {
                 for size in &sizes {
                     let on = self.project.enclosure.upright() == *size;
-                    if ui.selectable_label(on, &size.name).clicked() {
+                    let (w, l, h) = size.overall();
+                    let item = egui::Button::selectable(on, &size.name).right_text(egui::RichText::new(format!("{l:.0} × {w:.0} × {h:.0}")).weak());
+                    if ui.add(item).clicked() {
                         // Keep the orientation the user is working in.
                         self.project.enclosure = if self.project.enclosure.turned { size.rotated() } else { size.clone() };
                         self.entry = size.name.clone();
                     }
                 }
             });
-        let e = &self.project.enclosure;
+        let e = self.project.enclosure.clone();
         let shape = if e.width > e.length { "landscape" } else { "portrait" };
         ui.horizontal(|ui| {
             if ui.button("Rotate").on_hover_text("Swap between portrait and landscape").clicked() {
@@ -151,8 +117,24 @@ impl App {
             }
             ui.weak(shape);
         });
+        egui::Grid::new("summary").num_columns(2).show(ui, |ui| {
+            let (w, l, h) = e.overall();
+            ui.label("Overall");
+            ui.label(format!("{w:.1} × {l:.1} × {h:.1} mm")).on_hover_text("Across × down × height with the lid");
+            ui.end_row();
+            ui.label("Drilled face");
+            ui.label(format!("{:.1} × {:.1} mm", e.width, e.length)).on_hover_text("The overall size less the draft on each side. Measure your box.");
+            ui.end_row();
+            ui.label("Largest PCB");
+            match e.pcb_max {
+                Some((w, l)) => ui.label(format!("{w} × {l} mm")).on_hover_text("Hammond's figure"),
+                None => ui.weak("not given"),
+            };
+            ui.end_row();
+        });
         egui::CollapsingHeader::new("Enclosure details").show(ui, |ui| {
             let e = &mut self.project.enclosure;
+            let before = (e.width, e.length);
             egui::Grid::new("dims").show(ui, |ui| {
                 ui.label("Name");
                 ui.add(egui::TextEdit::singleline(&mut e.name).desired_width(140.0));
@@ -165,6 +147,10 @@ impl App {
                 num(ui, "Corner boss", &mut e.boss, 0.0..=20.0);
                 num(ui, "Corner radius", &mut e.corner_radius, 0.0..=30.0);
             });
+            // The maker's board limit no longer applies to a different box.
+            if (e.width, e.length) != before {
+                e.pcb_max = None;
+            }
             let known = self.library.contains(&self.entry);
             ui.horizontal(|ui| {
                 let save = ui.add_enabled(known, egui::Button::new("Save"));

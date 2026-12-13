@@ -512,11 +512,11 @@ impl App {
             painter.rect_filled(map.area(c, s.size().0, s.size().1), 2.0, faint.gamma_multiply(0.4));
         }
         if let Some(b) = self.project.pcb {
-            let green = Color32::from_rgb(40, 150, 80);
+            let cyan = Color32::from_rgb(0, 165, 195);
             let width = if self.pcb_selected { 2.5 } else { 1.5 };
-            painter.rect(rect_of_pcb(map, b), 0.0, green.gamma_multiply(0.10), Stroke::new(width, green), StrokeKind::Middle);
+            painter.rect(rect_of_pcb(map, b), 0.0, cyan.gamma_multiply(0.10), Stroke::new(width, cyan), StrokeKind::Middle);
             let at = rect_of_pcb(map, b).left_top() + Vec2::new(4.0, 2.0);
-            painter.text(at, Align2::LEFT_TOP, "PCB", FontId::proportional(11.0), green);
+            painter.text(at, Align2::LEFT_TOP, "PCB", FontId::proportional(11.0), cyan);
         }
 
         let draw = |c: (f64, f64), s: Shape, fill: Color32, stroke: Stroke| match s {
@@ -573,8 +573,12 @@ impl App {
             handles(rect_of_art(map, a), true);
         }
 
+        let turned = if e.width > e.length { "landscape" } else { "portrait" };
+        let title = format!("{}  ·  {turned}", e.name);
+        painter.text(resp.rect.left_top() + Vec2::new(10.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(13.0), faint);
+
         // Guides: the line snapped to, and an outline of what it belongs to.
-        let guide = Color32::from_rgb(232, 62, 140);
+        let guide = if dark { Color32::from_rgb(60, 220, 100) } else { Color32::from_rgb(20, 150, 60) };
         let outline = |r: Rect| {
             painter.rect_stroke(r.expand(2.0), 3.0, Stroke::new(2.0, guide), StrokeKind::Outside);
         };

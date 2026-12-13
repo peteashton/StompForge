@@ -1,4 +1,4 @@
-# StompForge (version 0.5)
+# StompForge (version 0.6)
 
 Lay out a pedal enclosure first, then get the drill template and the PCB
 placement guide from the same layout.
@@ -15,11 +15,15 @@ The program is left in `target/release/stompforge`. Without a window:
 
 ## Use
 
-- Choose an enclosure. "Rotate" swaps portrait and landscape.
-- "Enclosure details" changes dimensions and names: "Save" updates that library entry,
-  "Save as new" adds one, "Delete" removes it.
-- Click a part, then click the face or a side. It follows the pointer with the
-  same snapping and fit warnings as a dragged part. Shift-click places several.
+- The toolbox on the left has the enclosure tool and one tool for each kind of
+  part. "»" switches between one and two columns.
+- Enclosure tool: choose a size (smallest first), "Rotate" between portrait and
+  landscape, or open "Enclosure details" to change dimensions and names: "Save"
+  updates that library entry, "Save as new" adds one, "Delete" removes it.
+- Part tools: click one, then click the face or a side. Hold or right-click a
+  tool to pick another kind, such as a 24 mm pot. The part follows the pointer
+  with the same snapping and fit warnings as a dragged part. Shift-click places
+  several.
 - Drag to move, including from one panel to another. Centres snap to the enclosure and PCB centre lines and to
   other parts; hold Alt to stop snapping. On a side panel they also snap to
   parts on the opposite side, to line up pairs of jacks.
@@ -63,9 +67,14 @@ guides" clear. If the pots are on the B side (F faces the back lid), tick it.
 
 ## Accuracy
 
-- Enclosure figures come from <https://stompboxlayout.com/enclosures/>, which
-  cites Hammond drawings and STEP models. Measure your own box; powder coat and
-  other makers' versions differ.
+- Enclosure sizes and largest PCB figures are Hammond's, from
+  <https://www.hammfg.com/electronics/small-case/diecast/1590> and the part
+  pages linked there. Hammond give overall sizes including the 4 mm lid, not
+  the size of the drilled face, so StompForge takes the draft off each side.
+  Draft, wall, boss and corner radius were measured for the 1590A, B, N1, BB,
+  XX and DD, and are **estimates for the other sizes**. Measure your own box.
+- The templates for the 1590H, A, B, BB, N1, XX, DD and similar fit A4. Larger
+  boxes need A3, and the 1590V and 1590F are bigger than A3.
 - Hole sizes follow common pedal practice. **Part body sizes and depths are
   nominal estimates.** Check them against the datasheets of what you buy.
 - Fit checks use simple boxes and cylinders. Solder lugs, wiring, batteries and

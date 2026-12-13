@@ -182,6 +182,11 @@ pub fn check(p: &Project) -> Vec<Issue> {
         if pcb.x.abs() + pcb.width / 2.0 > ix + eps || pcb.y.abs() + pcb.length / 2.0 > iy + eps {
             add(Error, "PCB outline does not fit between the walls".into(), vec![]);
         }
+        if let Some((w, l)) = e.pcb_max {
+            if pcb.width > w + eps || pcb.length > l + eps {
+                add(Warning, format!("PCB is bigger than Hammond's maximum for this box ({w} × {l} mm)"), vec![]);
+            }
+        }
         if bosses(e).iter().any(|(s, bc)| overlap(shape, c, *s, *bc) > eps) {
             add(Warning, "PCB outline needs notches for the corner bosses".into(), vec![]);
         }

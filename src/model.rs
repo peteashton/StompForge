@@ -52,19 +52,32 @@ pub struct Enclosure {
     /// Turned a quarter from the way it is stored in the library.
     #[serde(default)]
     pub turned: bool,
+    /// The largest board the maker says will go in, across and down the face.
+    #[serde(default)]
+    pub pcb_max: Option<(f64, f64)>,
 }
 
 impl Enclosure {
     fn new(n: &str, width: f64, length: f64, depth: f64, wall: f64, taper: f64, boss: f64, r: f64) -> Self {
-        Enclosure { name: n.into(), width, length, depth, wall, taper, boss, corner_radius: r, turned: false }
+        Enclosure { name: n.into(), width, length, depth, wall, taper, boss, corner_radius: r, turned: false, pcb_max: None }
     }
     /// The same box turned a quarter: portrait to landscape or back.
     pub fn rotated(&self) -> Enclosure {
-        Enclosure { width: self.length, length: self.width, turned: !self.turned, ..self.clone() }
+        let pcb_max = self.pcb_max.map(|(a, b)| (b, a));
+        Enclosure { width: self.length, length: self.width, turned: !self.turned, pcb_max, ..self.clone() }
     }
     /// As stored in the library.
     pub fn upright(&self) -> Enclosure {
         if self.turned { self.rotated() } else { self.clone() }
+    }
+    /// Overall size including the lid, as a maker's catalogue gives it:
+    /// across the face, down the face, and height.
+    pub fn overall(&self) -> (f64, f64, f64) {
+        (self.width + 2.0 * self.taper, self.length + 2.0 * self.taper, self.depth + LID)
+    }
+    pub fn volume(&self) -> f64 {
+        let (w, l, h) = self.overall();
+        w * l * h
     }
     /// Half extents of the inside cavity at the face.
     pub fn inner_half(&self) -> (f64, f64) {
@@ -72,17 +85,95 @@ impl Enclosure {
     }
 }
 
-/// Figures as published at stompboxlayout.com/enclosures (from Hammond
-/// drawings and STEP models), December 2026. Check against your own box.
+/// Thickness of the lid on Hammond's 1590 boxes.
+pub const LID: f64 = 4.0;
+
+/// Hammond 1590 series, plain (not flanged) sizes: name, then length, width
+/// and height with the lid, then the largest board (short side, long side).
+/// From hammfg.com/electronics/small-case/diecast/1590 and the part pages
+/// linked from it, December 2026.
+#[rustfmt::skip]
+const HAMMOND: &[(&str, f64, f64, f64, Option<(f64, f64)>)] = &[
+    ("1590LLB", 51.0, 51.0, 25.0, Some((44.83, 44.83))),
+    ("1590H", 53.0, 38.0, 31.0, Some((33.13, 47.63))),
+    ("1590LB", 51.0, 51.0, 31.0, Some((44.7, 44.7))),
+    ("1590A", 93.0, 39.0, 31.0, Some((32.7, 86.8))),
+    ("1590G", 100.0, 50.0, 26.0, Some((44.23, 94.23))),
+    ("1590G2", 100.0, 50.0, 31.0, Some((43.82, 93.82))),
+    ("1590B", 112.0, 61.0, 31.0, Some((53.45, 105.05))),
+    ("1590B2", 112.0, 61.0, 38.0, None),
+    ("1590BS", 112.0, 61.0, 42.0, Some((52.97, 104.47))),
+    ("1590N1", 121.0, 66.0, 40.0, Some((60.21, 115.91))),
+    ("1590B3", 116.0, 77.0, 38.0, Some((69.67, 108.67))),
+    ("1590Y", 92.0, 92.0, 42.0, Some((84.17, 84.17))),
+    ("1590BB", 120.0, 94.0, 34.0, Some((85.16, 110.66))),
+    ("1590S", 111.0, 82.0, 44.0, Some((74.68, 102.78))),
+    ("1590BB2", 120.0, 94.0, 38.0, Some((84.83, 110.33))),
+    ("1590BBS", 120.0, 94.0, 42.0, Some((85.98, 111.48))),
+    ("1590Q", 120.0, 120.0, 34.0, Some((112.82, 112.82))),
+    ("1590T", 120.0, 80.0, 59.0, Some((72.38, 112.38))),
+    ("1590BX2", 254.0, 70.0, 35.0, None),
+    ("1590P1", 153.0, 83.0, 50.0, Some((75.45, 145.35))),
+    ("1590C", 120.0, 94.0, 57.0, Some((83.77, 109.27))),
+    ("1590J", 145.0, 95.0, 49.0, Some((88.04, 138.14))),
+    ("1590XX", 145.0, 121.0, 40.0, Some((114.0, 138.0))),
+    ("1590CE", 120.0, 100.0, 65.0, Some((91.68, 112.38))),
+    ("1590DD", 188.0, 120.0, 37.0, Some((110.26, 178.26))),
+    ("1590U", 120.0, 120.0, 59.0, Some((111.74, 111.74))),
+    ("1590BX", 254.0, 70.0, 50.0, None),
+    ("1590KK", 125.0, 125.0, 57.0, Some((116.38, 116.38))),
+    ("1590X", 145.0, 121.0, 56.0, Some((113.09, 137.09))),
+    ("1590K", 125.0, 125.0, 79.0, Some((116.1, 116.1))),
+    ("1590D", 188.0, 120.0, 56.0, Some((109.61, 177.86))),
+    ("1590R1", 192.0, 112.0, 61.0, Some((102.42, 182.42))),
+    ("1590V", 120.0, 120.0, 94.0, Some((110.21, 110.21))),
+    ("1590DE", 200.0, 120.0, 64.0, None),
+    ("1590E", 188.0, 120.0, 82.0, Some((107.67, 175.67))),
+    ("1590EE", 200.0, 120.0, 85.0, Some((107.67, 175.67))),
+    ("1590F", 188.0, 188.0, 67.0, Some((174.91, 174.91))),
+];
+
+/// Every built-in size, smallest first.
+///
+/// Hammond publish overall sizes, but not the size of the drilled face, which
+/// is smaller by the draft on each side. Draft, wall, screw boss and corner
+/// radius below were measured from drawings for six popular boxes and are
+/// estimates for the others.
 pub fn enclosures() -> Vec<Enclosure> {
-    vec![
-        Enclosure::new("Hammond 1590A", 37.1, 91.2, 27.0, 1.8, 0.7, 4.0, 5.3),
-        Enclosure::new("Hammond 1590B", 59.3, 111.2, 27.0, 2.0, 0.6, 4.0, 5.5),
-        Enclosure::new("Hammond 125B (1590N1)", 63.6, 119.3, 35.8, 1.8, 1.0, 4.0, 4.5),
-        Enclosure::new("Hammond 1590BB", 91.4, 116.9, 30.0, 2.3, 1.3, 4.0, 4.3),
-        Enclosure::new("Hammond 1590XX", 119.4, 143.4, 35.2, 2.3, 0.9, 4.8, 5.0),
-        Enclosure::new("Hammond 1590DD", 117.7, 185.7, 33.0, 2.5, 1.2, 4.4, 5.0),
-    ]
+    let mut all: Vec<Enclosure> = HAMMOND
+        .iter()
+        .map(|&(part, long, short, height, pcb_max)| {
+            let depth = height - LID;
+            // (wall, draft per side, boss, corner radius)
+            let (wall, taper, boss, radius) = match part {
+                "1590A" => (1.8, 0.7, 4.0, 5.3),
+                "1590B" => (2.0, 0.6, 4.0, 5.5),
+                "1590N1" => (1.8, 1.0, 4.0, 4.5),
+                "1590BB" => (2.3, 1.3, 4.0, 4.3),
+                "1590XX" => (2.3, 0.9, 4.8, 5.0),
+                "1590DD" => (2.5, 1.2, 4.4, 5.0),
+                _ => {
+                    let wall = if long <= 115.0 { 2.0 } else if long <= 150.0 { 2.3 } else { 2.5 };
+                    (wall, (depth * 0.26_f64).round() / 10.0, 4.0, 5.0)
+                }
+            };
+            let alias = if part == "1590N1" { " (125B)" } else { "" };
+            // Clear off the dust left by the subtraction.
+            let face = |v: f64| ((v - 2.0 * taper) * 100.0).round() / 100.0;
+            let mut e = Enclosure::new(&format!("Hammond {part}{alias}"), face(short), face(long), depth, wall, taper, boss, radius);
+            e.pcb_max = pcb_max;
+            e
+        })
+        .collect();
+    all.sort_by(|a, b| a.volume().total_cmp(&b.volume()));
+    all
+}
+
+/// A built-in size by its part number, such as "1590BB".
+pub fn hammond(part: &str) -> Enclosure {
+    let name = format!("Hammond {part}");
+    let found = enclosures().into_iter().find(|e| e.name == name || e.name.starts_with(&format!("{name} ")));
+    found.expect("a built-in size")
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -248,7 +339,7 @@ impl Default for Project {
     fn default() -> Self {
         Project {
             title: "Untitled pedal".into(),
-            enclosure: enclosures().remove(1),
+            enclosure: hammond("1590B"),
             items: vec![],
             pcb: None,
             hole_allowance: 0.0,
@@ -275,7 +366,7 @@ impl Project {
     pub fn example() -> Project {
         let lib = parts();
         let p = |n: &str| lib.iter().find(|p| p.name == n).unwrap().clone();
-        let mut pr = Project { title: "Example".into(), enclosure: enclosures().remove(3), ..Default::default() };
+        let mut pr = Project { title: "Example".into(), enclosure: hammond("1590BB"), ..Default::default() };
         for u in [-25.0, 25.0] {
             pr.add(p("Pot 16mm"), Face::Front, u, -37.0);
         }
