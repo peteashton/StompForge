@@ -225,7 +225,7 @@ impl App {
                     }
                     ui.end_row();
                 });
-                ui.collapsing("Part dimensions", |ui| {
+                ui.collapsing("Part details", |ui| {
                     egui::Grid::new("part").show(ui, |ui| part_editor(ui, &mut it.part));
                     if ui.button("Save").on_hover_text("Save to your library (under a name of its own)").clicked() {
                         keep = Some(it.part.clone());

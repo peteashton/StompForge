@@ -18,13 +18,15 @@ pub struct View {
     drag: Option<Drag>,
     /// Guides in use, to be drawn.
     guides: Vec<Target>,
+    /// The panel being dragged on.
+    face: Face,
     menu: Option<Menu>,
     pub cursor: String,
 }
 
 impl Default for View {
     fn default() -> Self {
-        View { zoom: 1.0, pan: Vec2::ZERO, drag: None, guides: vec![], menu: None, cursor: String::new() }
+        View { zoom: 1.0, pan: Vec2::ZERO, drag: None, guides: vec![], face: Face::Front, menu: None, cursor: String::new() }
     }
 }
 
@@ -209,11 +211,13 @@ impl App {
         let Some(drag) = self.view.drag.take() else { return };
         let m = map.mm(at);
         self.view.guides.clear();
+        self.view.face = Face::Front;
         match &drag {
             Drag::Parts { lead, grab, start } => {
                 let moving: Vec<usize> = start.iter().map(|s| s.0).collect();
                 if let Some(&(_, from)) = start.iter().find(|s| s.0 == *lead) {
                     let face = self.project.items[*lead].face;
+                    self.view.face = face;
                     let (x, y, hits) = self.snapped((m.0 + grab.0, m.1 + grab.1), face, &moving, map, alt);
                     for &(i, p) in start {
                         set_sheet_pos(&mut self.project, i, p.0 + x - from.0, p.1 + y - from.1);
@@ -562,7 +566,11 @@ impl App {
             };
             painter.line_segment([a, b], Stroke::new(1.0, guide));
             match t.source {
-                Source::Enclosure => outline(map.area((0.0, 0.0), w, l)),
+                Source::Enclosure => {
+                    if let Some(&(_, c, pw, ph)) = panels.iter().find(|p| p.0 == self.view.face) {
+                        outline(map.area(c, pw, ph));
+                    }
+                }
                 Source::Pcb => {
                     if let Some(b) = self.project.pcb {
                         outline(rect_of_pcb(map, b));

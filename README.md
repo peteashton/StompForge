@@ -1,4 +1,4 @@
-# StompForge (version 0.4)
+# StompForge (version 0.5)
 
 Lay out a pedal enclosure first, then get the drill template and the PCB
 placement guide from the same layout.
@@ -20,7 +20,8 @@ The program is left in `target/release/stompforge`. Without a window:
   "Save as new" adds one, "Delete" removes it.
 - Click a part, then click the face or a side. Shift-click places several.
 - Drag to move. Centres snap to the enclosure and PCB centre lines and to
-  other parts; hold Alt to stop snapping.
+  other parts; hold Alt to stop snapping. On a side panel they also snap to
+  parts on the opposite side, to line up pairs of jacks.
 - Shift or Cmd/Ctrl-click, or drag a box over empty space, to select several,
   then align or space them evenly.
 - Click the PCB outline or artwork to get resize handles.
@@ -28,7 +29,12 @@ The program is left in `target/release/stompforge`. Without a window:
   it is placed.
 - Right-click for more. Scroll to pan; pinch or Cmd/Ctrl-scroll to zoom.
 - Help > Mouse and keyboard lists the rest.
-- File > Export lets you choose which files to write.
+- File > Export lets you choose which files to write. Point at an option to
+  see what it is for.
+- File > Print (Cmd/Ctrl-P) previews and prints the drill template, face
+  layout, PCB overlay, position table and drill bit list, one per page, with
+  or without artwork. On macOS and Linux it prints directly. On Windows it
+  opens a PDF to print from: choose "Actual size".
 
 Projects, including their artwork, are saved as single `.stomp` files
 (gzip-compressed JSON; `gunzip -c file.stomp` shows the contents). Projects
@@ -71,7 +77,8 @@ guides" clear. If the pots are on the B side (F faces the back lid), tick it.
 
 `src/model.rs` (enclosures, parts), `src/check.rs` (fit), `src/export.rs` and
 `src/draw.rs` (outputs), `src/arrange.rs` (snapping and alignment), `src/app/`
-(window). Tests: `cargo test`.
+(window). `src/print.rs` builds the printed pages. The app icon is
+`assets/icon/stompforge.svg`. Tests: `cargo test`.
 
 ## Licence
 

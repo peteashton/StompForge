@@ -5,11 +5,13 @@ mod canvas;
 mod files;
 mod menus;
 mod panels;
+mod platform;
+mod print;
 mod theme;
 mod widgets;
 
 use eframe::egui;
-use files::{Recovery, Settings};
+use files::{After, Recovery, Settings};
 use std::path::PathBuf;
 use stompforge::arrange::*;
 use stompforge::check::{Issue, Severity, check};
@@ -34,6 +36,11 @@ pub struct App {
     status: String,
     new_part: Option<Part>,
     show_export: bool,
+    print: Option<print::PrintDialog>,
+    /// What to do once the user has dealt with unsaved changes.
+    pending: Option<After>,
+    /// Set once quitting is agreed, so the window is allowed to close.
+    quitting: bool,
     show_help: bool,
     show_about: bool,
     recovery: Option<Recovery>,
@@ -47,23 +54,32 @@ pub struct App {
 }
 
 pub fn run(file: Option<PathBuf>) -> eframe::Result {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("StompForge")
-            .with_inner_size([1320.0, 860.0])
-            .with_min_inner_size([900.0, 600.0]),
-        ..Default::default()
-    };
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("StompForge")
+        .with_app_id("stompforge")
+        .with_inner_size([1320.0, 860.0])
+        .with_min_inner_size([900.0, 600.0]);
+    if let Some(icon) = icon() {
+        viewport = viewport.with_icon(icon);
+    }
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native(
         "StompForge",
         options,
         Box::new(move |cc| {
             theme::install(&cc.egui_ctx);
+            platform::quit_through_window();
             let app = App::new(file);
             app.apply_theme(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
     )
+}
+
+fn icon() -> Option<egui::IconData> {
+    const PX: u32 = 256;
+    let rgba = stompforge::raster::square_rgba(include_str!("../../assets/icon/stompforge.svg"), PX)?;
+    Some(egui::IconData { rgba, width: PX, height: PX })
 }
 
 pub fn colour(s: Severity) -> egui::Color32 {
@@ -95,6 +111,9 @@ impl App {
             status: "Pick a part on the left, then click on the box. Right-click for more.".into(),
             new_part: None,
             show_export: false,
+            print: None,
+            pending: None,
+            quitting: false,
             show_help: false,
             show_about: false,
             recovery: files::load_recovery(),
@@ -339,8 +358,7 @@ impl App {
             let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase());
             match ext.as_deref() {
                 Some("svg") => self.import_artwork(&path),
-                Some("stomp" | "json") if self.may_discard() => self.load(path),
-                Some("stomp" | "json") => {}
+                Some("stomp" | "json") => self.unless_unsaved(&ctx, After::Load(path)),
                 _ => self.status = "Drop a .stomp project or a .svg artwork file".into(),
             }
         }
@@ -387,21 +405,25 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        if ctx.input(|i| i.viewport().close_requested()) {
-            if self.recovery.is_some() {
-                // Keep the recovery copy for next time.
-            } else if self.may_discard() {
+        // With the recovery question still open, keep that copy for next time.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && self.recovery.is_none() {
+            if self.project == self.saved {
                 files::clear_recovery();
             } else {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.pending = Some(After::Quit);
+                self.show_export = false;
+                self.print = None;
+                self.new_part = None;
             }
         }
-        let modal = self.recovery.is_some() || self.show_export || self.new_part.is_some();
+        let modal = self.recovery.is_some() || self.pending.is_some() || self.show_export || self.print.is_some() || self.new_part.is_some();
         if !modal {
             self.dropped_files(&ctx);
             self.keys(&ctx);
         } else if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.show_export = false;
+            self.print = None;
             self.new_part = None;
         }
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
@@ -418,8 +440,10 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| self.canvas(ui, &issues));
         self.part_window(&ctx);
         self.export_window(&ctx);
+        self.print_window(&ctx);
         self.help_windows(&ctx);
         self.recovery_window(&ctx);
+        self.unsaved_window(&ctx);
         let busy = ctx.input(|i| i.pointer.any_down()) || ctx.egui_wants_keyboard_input();
         self.history(busy);
         self.autosave(&ctx);

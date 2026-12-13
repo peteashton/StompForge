@@ -11,6 +11,7 @@ use stompforge::project_file::{self, EXTENSION};
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub print: stompforge::print::Options,
     pub recent: Vec<PathBuf>,
     pub export: Vec<String>,
     /// 0 follows the system, 1 light, 2 dark.
@@ -23,8 +24,16 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         let export = ["drill-template.pdf", "pcb-controls.svg", "pcb-keepouts.svg"];
-        Settings { recent: vec![], export: export.map(String::from).to_vec(), theme: 0, grid: 1.0, guides: true, knobs: true }
+        Settings { print: Default::default(), recent: vec![], export: export.map(String::from).to_vec(), theme: 0, grid: 1.0, guides: true, knobs: true }
     }
+}
+
+/// Something that would throw away the current project.
+pub enum After {
+    Quit,
+    New,
+    Open,
+    Load(PathBuf),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -99,7 +108,7 @@ impl App {
 
     /// A copy of unsaved work, in case the program stops unexpectedly.
     pub fn autosave(&mut self, ctx: &egui::Context) {
-        if self.recovery.is_some() || self.committed == self.autosaved {
+        if self.quitting || self.recovery.is_some() || self.committed == self.autosaved {
             return;
         }
         let now = ctx.input(|i| i.time);
@@ -137,25 +146,96 @@ impl App {
         self.redo.clear();
     }
 
-    /// True if it is fine to throw away the current project.
-    pub fn may_discard(&self) -> bool {
-        self.project == self.saved || confirm("Unsaved changes", "Discard the changes you have not saved?")
-    }
-
-    pub fn new_project(&mut self) {
-        if self.may_discard() {
-            let p = Project { enclosure: self.project.enclosure.clone(), ..Default::default() };
-            self.set_project(p);
-            self.path = None;
-            clear_recovery();
+    /// Do `next` now, or first ask about saving if that would lose changes.
+    pub fn unless_unsaved(&mut self, ctx: &egui::Context, next: After) {
+        if self.project == self.saved {
+            self.proceed(ctx, next);
+        } else {
+            self.pending = Some(next);
         }
     }
 
-    pub fn open_dialog(&mut self) {
-        if self.may_discard() {
-            if let Some(f) = project_dialog(&[EXTENSION, "json"]).pick_file() {
-                self.load(f);
+    fn proceed(&mut self, ctx: &egui::Context, next: After) {
+        match next {
+            After::Quit => {
+                clear_recovery();
+                self.quitting = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
+            After::New => {
+                let p = Project { enclosure: self.project.enclosure.clone(), ..Default::default() };
+                self.set_project(p);
+                self.path = None;
+                clear_recovery();
+            }
+            After::Open => {
+                if let Some(f) = project_dialog(&[EXTENSION, "json"]).pick_file() {
+                    self.load(f);
+                }
+            }
+            After::Load(path) => self.load(path),
+        }
+    }
+
+    pub fn unsaved_window(&mut self, ctx: &egui::Context) {
+        let Some(next) = &self.pending else { return };
+        let name = match self.path.as_ref().and_then(|p| p.file_name()) {
+            Some(n) => n.to_string_lossy().into_owned(),
+            None => format!("{}.{EXTENSION}", self.project.title),
+        };
+        let when = match next {
+            After::Quit => "before quitting",
+            After::New => "before starting a new project",
+            After::Open | After::Load(_) => "before opening another project",
+        };
+        #[derive(Clone, Copy)]
+        enum Choice {
+            Discard,
+            Cancel,
+            Save,
+        }
+        let mut choice = None;
+        let shown = egui::Modal::new(egui::Id::unique("unsaved")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new(format!("Do you want to save the changes to \"{name}\" {when}?")).size(15.0).strong());
+            ui.add_space(6.0);
+            ui.label("Your changes will be lost if you don't save them.");
+            ui.add_space(14.0);
+            ui.horizontal(|ui| {
+                let button = |ui: &mut egui::Ui, text: &str, main: bool| {
+                    ui.add(egui::Button::new(text).selected(main).min_size(egui::vec2(96.0, 28.0))).clicked()
+                };
+                if button(ui, "Don't save", false) {
+                    choice = Some(Choice::Discard);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if button(ui, "Save", true) {
+                        choice = Some(Choice::Save);
+                    }
+                    if button(ui, "Cancel", false) {
+                        choice = Some(Choice::Cancel);
+                    }
+                });
+            });
+        });
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+            choice = Some(Choice::Save);
+        }
+        if shown.should_close() && choice.is_none() {
+            choice = Some(Choice::Cancel);
+        }
+        let Some(choice) = choice else { return };
+        let Some(next) = self.pending.take() else { return };
+        match choice {
+            Choice::Discard => self.proceed(ctx, next),
+            // Cancelling the file dialog, or a failed write, stays put.
+            Choice::Save => {
+                if self.save(false) {
+                    self.proceed(ctx, next);
+                }
+            }
+            Choice::Cancel => {}
         }
     }
 
@@ -172,7 +252,8 @@ impl App {
         }
     }
 
-    pub fn save(&mut self, choose: bool) {
+    /// True if the project was written.
+    pub fn save(&mut self, choose: bool) -> bool {
         let path = match (&self.path, choose) {
             (Some(p), false) if is_stomp(p) => Some(p.clone()),
             // A new project, or an old .json one: ask where the .stomp goes.
@@ -184,7 +265,7 @@ impl App {
                 dialog.save_file()
             }
         };
-        let Some(path) = path else { return };
+        let Some(path) = path else { return false };
         match project_file::write(&path, &self.project) {
             Ok(()) => {
                 self.saved = self.project.clone();
@@ -192,8 +273,12 @@ impl App {
                 self.status = format!("Saved {}", path.display());
                 self.remember(&path);
                 self.path = Some(path);
+                true
             }
-            Err(e) => self.status = format!("Save failed: {e}"),
+            Err(e) => {
+                self.status = format!("Save failed: {e}");
+                false
+            }
         }
     }
 
@@ -246,29 +331,48 @@ impl App {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                for f in ExportFile::ALL {
-                    let name = f.file_name().to_string();
-                    let mut on = self.settings.export.contains(&name);
-                    ui.horizontal(|ui| {
-                        if ui.checkbox(&mut on, f.description()).changed() {
-                            self.settings.export.retain(|n| n != &name);
-                            if on {
-                                self.settings.export.push(name.clone());
+                use ExportFile::*;
+                let groups: [(&str, &[ExportFile]); 3] = [
+                    ("Drill template", &[DrillPdf, DrillSvg]),
+                    ("PCB guides", &[ControlsSvg, ControlsDxf, KeepoutsSvg, KeepoutsDxf]),
+                    ("Parts list", &[PositionsCsv]),
+                ];
+                ui.spacing_mut().item_spacing = egui::vec2(10.0, 9.0);
+                ui.set_width(460.0);
+                ui.add_space(4.0);
+                ui.label("Choose the files to make. Point at one to see what it is for.");
+                for (heading, files) in groups {
+                    ui.add_space(8.0);
+                    ui.strong(heading);
+                    egui::Grid::new(heading).num_columns(2).min_col_width(290.0).spacing([18.0, 9.0]).show(ui, |ui| {
+                        for &f in files {
+                            let name = f.file_name().to_string();
+                            let mut on = self.settings.export.contains(&name);
+                            let tick = ui.checkbox(&mut on, f.description()).on_hover_text(f.hint());
+                            if tick.changed() {
+                                self.settings.export.retain(|n| n != &name);
+                                if on {
+                                    self.settings.export.push(name.clone());
+                                }
                             }
+                            ui.weak(&name).on_hover_text(f.hint());
+                            ui.end_row();
                         }
-                        ui.weak(&name);
                     });
                 }
+                ui.add_space(8.0);
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.button("All").clicked() {
+                    if ui.button("Select all").clicked() {
                         self.settings.export = ExportFile::ALL.iter().map(|f| f.file_name().to_string()).collect();
                     }
-                    if ui.button("None").clicked() {
+                    if ui.button("Select none").clicked() {
                         self.settings.export.clear();
                     }
-                    let any = !self.settings.export.is_empty();
-                    go = ui.add_enabled(any, egui::Button::new("Choose folder and export…").selected(any)).clicked();
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let any = !self.settings.export.is_empty();
+                        go = ui.add_enabled(any, egui::Button::new("Choose folder and export…").selected(any)).clicked();
+                    });
                 });
             });
         self.show_export = open;

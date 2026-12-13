@@ -27,7 +27,8 @@ pub struct Target {
 }
 
 /// Centre lines of the panel and PCB, and centres of the other parts on the
-/// same panel. `moving` parts are not targets.
+/// same panel. On a side panel, parts on the opposite side count too, so that
+/// e.g. jacks can be matched up. `moving` parts are not targets.
 pub fn targets(p: &Project, face: Face, moving: &[usize]) -> Vec<Target> {
     let e = &p.enclosure;
     let mid = match face {
@@ -47,6 +48,19 @@ pub fn targets(p: &Project, face: Face, moving: &[usize]) -> Vec<Target> {
     }
     for (i, it) in p.items.iter().enumerate() {
         if it.face == face && !moving.contains(&i) {
+            both(to_sheet(e, face, it.u, it.v), Source::Item(i));
+        }
+    }
+    // The same position along the box and down the side, shown on this panel.
+    let opposite = match face {
+        Face::Front => None,
+        Face::Left => Some(Face::Right),
+        Face::Right => Some(Face::Left),
+        Face::Top => Some(Face::Bottom),
+        Face::Bottom => Some(Face::Top),
+    };
+    for (i, it) in p.items.iter().enumerate() {
+        if Some(it.face) == opposite && !moving.contains(&i) {
             both(to_sheet(e, face, it.u, it.v), Source::Item(i));
         }
     }

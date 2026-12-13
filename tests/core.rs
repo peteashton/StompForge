@@ -127,6 +127,19 @@ fn align_and_distribute_work_in_screen_directions() {
 }
 
 #[test]
+fn side_panels_offer_guides_from_the_opposite_side() {
+    use stompforge::arrange::{Source, targets};
+    let p = Project::example();
+    let at = |face| p.items.iter().position(|i| i.face == face).unwrap();
+    let (left, right) = (at(Face::Left), at(Face::Right));
+    let t = targets(&p, Face::Right, &[right]);
+    let from_left: Vec<f64> = t.iter().filter(|t| t.source == Source::Item(left)).map(|t| t.at).collect();
+    // Same place along the box, and the same depth down the right-hand side.
+    assert_eq!(from_left, [p.enclosure.width / 2.0 + p.items[left].v, p.items[left].u]);
+    assert!(!targets(&p, Face::Front, &[]).iter().any(|t| t.source == Source::Item(left)));
+}
+
+#[test]
 fn snapping_prefers_guides_to_the_grid() {
     let t = [Target { axis: Axis::X, at: 0.0, source: Source::Enclosure }, Target { axis: Axis::Y, at: 3.3, source: Source::Item(2) }];
     let (x, y, hits) = snap((0.8, 9.6), &t, 1.5, 1.0);
@@ -213,4 +226,41 @@ fn old_json_and_bad_files() {
     assert_eq!(project_file::decode(&json).unwrap(), Project::example());
     assert!(project_file::decode(b"nonsense").is_err());
     assert!(project_file::decode(&old[..old.len() / 2]).is_err());
+}
+
+#[test]
+fn print_pages_are_built_one_per_sheet_and_bound_into_one_pdf() {
+    use stompforge::print::{Options, Paper, Sheet, pages, to_pdf};
+    let mut p = Project::example();
+    p.artwork = Some(Artwork {
+        name: "a.svg".into(),
+        svg: r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#f00"/></svg>"##.into(),
+        x: 0.0,
+        y: 0.0,
+        width: 30.0,
+        aspect: 1.0,
+        opacity: 0.5,
+        locked: false,
+        hidden: false,
+    });
+    let mut o = Options { sheets: Sheet::ALL.to_vec(), artwork: true, paper: Paper::A4 };
+    let mut r = Default::default();
+    let built = pages(&p, &o, &mut r);
+    assert_eq!(built.len(), Sheet::ALL.len());
+    assert!(built.iter().all(|p| p.fits));
+    // Half-strength red on white, in the middle of the face.
+    let image = built[0].drawing.image.as_ref().unwrap();
+    let middle = (image.pixels.1 / 2 * image.pixels.0 + image.pixels.0 / 2) as usize * 3;
+    assert_eq!(&image.rgb[middle..middle + 3], [255, 128, 128]);
+    let text = String::from_utf8_lossy(&to_pdf(&built)).into_owned();
+    assert!(text.contains("/Count 5"));
+    o.artwork = false;
+    assert!(pages(&p, &o, &mut r)[0].drawing.image.is_none());
+
+    // A long list runs on to a second page.
+    for _ in 0..80 {
+        p.add(p.items[0].part.clone(), Face::Front, 0.0, 0.0);
+    }
+    o.sheets = vec![Sheet::Positions];
+    assert_eq!(pages(&p, &o, &mut r).len(), 2);
 }

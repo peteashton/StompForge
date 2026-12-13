@@ -1,5 +1,6 @@
 //! Menu bar, shared menu entries, keyboard shortcuts and help.
 
+use super::files::{After, confirm};
 use super::App;
 use eframe::egui::{self, Button, Key, KeyboardShortcut, Modifiers, Ui};
 use stompforge::arrange::*;
@@ -142,10 +143,10 @@ impl App {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {
                 if entry(ui, true, "New", Some((CMD, Key::N))) {
-                    self.new_project();
+                    self.unless_unsaved(ui.ctx(), After::New);
                 }
                 if entry(ui, true, "Open…", Some((CMD, Key::O))) {
-                    self.open_dialog();
+                    self.unless_unsaved(ui.ctx(), After::Open);
                 }
                 ui.add_enabled_ui(!self.settings.recent.is_empty(), |ui| {
                     ui.menu_button("Open recent", |ui| {
@@ -153,9 +154,7 @@ impl App {
                             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                             if ui.button(name).on_hover_text(path.display().to_string()).clicked() {
                                 ui.close();
-                                if self.may_discard() {
-                                    self.load(path);
-                                }
+                                self.unless_unsaved(ui.ctx(), After::Load(path));
                             }
                         }
                     });
@@ -166,7 +165,9 @@ impl App {
                 if entry(ui, true, "Save as…", Some((cmd_shift(), Key::S))) {
                     self.save(true);
                 }
-                if entry(ui, self.path.is_some() && self.project != self.saved, "Revert to saved", None) && self.may_discard() {
+                if entry(ui, self.path.is_some() && self.project != self.saved, "Revert to saved", None)
+                    && confirm("Revert to saved?", "This throws away the changes you have made since the last save.")
+                {
                     if let Some(p) = self.path.clone() {
                         self.load(p);
                     }
@@ -177,6 +178,9 @@ impl App {
                 }
                 if entry(ui, true, "Export…", Some((CMD, Key::E))) {
                     self.show_export = true;
+                }
+                if entry(ui, true, "Print…", Some((CMD, Key::P))) {
+                    self.open_print();
                 }
                 ui.separator();
                 if entry(ui, true, "Quit", None) {
@@ -278,10 +282,17 @@ impl App {
             self.save(false);
         }
         if pressed(CMD, Key::N) {
-            self.new_project();
+            self.unless_unsaved(ctx, After::New);
         }
         if pressed(CMD, Key::O) {
-            self.open_dialog();
+            self.unless_unsaved(ctx, After::Open);
+        }
+        if pressed(CMD, Key::P) {
+            self.open_print();
+        }
+        // macOS has its own Quit shortcut.
+        if !cfg!(target_os = "macos") && pressed(CMD, Key::Q) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if pressed(CMD, Key::E) {
             self.show_export = true;
@@ -345,6 +356,7 @@ impl App {
                     ("Pan", "Scroll, or drag with the middle or right button".to_string()),
                     ("Zoom", format!("{cmd}-scroll or pinch; {cmd} with + - 0")),
                     ("Rotate / delete", "R / Delete".to_string()),
+                    ("Print", format!("{cmd} P")),
                 ] {
                     ui.strong(what);
                     ui.label(how);

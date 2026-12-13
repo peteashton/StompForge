@@ -2,6 +2,7 @@
 //! Text is converted to strokes so that EDA importers keep it.
 
 use std::fmt::Write;
+use std::io::Write as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ink {
@@ -16,17 +17,28 @@ pub enum Prim {
     Circle((f64, f64), f64, Ink),
 }
 
+/// A picture under the lines, placed by its top-left corner (mm). Only the
+/// PDF writer and the on-screen preview use it.
+#[derive(Clone, Debug)]
+pub struct Image {
+    pub at: (f64, f64),
+    pub size: (f64, f64),
+    pub pixels: (u32, u32),
+    pub rgb: Vec<u8>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Drawing {
     /// Top-left corner and size of the page, in drawing coordinates.
     pub origin: (f64, f64),
     pub size: (f64, f64),
     pub prims: Vec<Prim>,
+    pub image: Option<Image>,
 }
 
 impl Drawing {
     pub fn new(origin: (f64, f64), size: (f64, f64)) -> Self {
-        Drawing { origin, size, prims: vec![] }
+        Drawing { origin, size, prims: vec![], image: None }
     }
     pub fn line(&mut self, a: (f64, f64), b: (f64, f64), ink: Ink) {
         self.prims.push(Prim::Line(a, b, ink));
@@ -62,6 +74,11 @@ impl Drawing {
         for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
             self.line(c, (c.0 + dx * arm, c.1 + dy * arm), ink);
         }
+    }
+    /// Text starting at x.
+    pub fn text_left(&mut self, at: (f64, f64), h: f64, s: &str) {
+        let n = s.chars().count() as f64;
+        self.text((at.0 + (n * 5.5 - 1.5) * h / 12.0, at.1), h, s);
     }
     /// Text of cap height `h`, horizontally centred on x, top at y.
     pub fn text(&mut self, at: (f64, f64), h: f64, s: &str) {
@@ -144,14 +161,24 @@ impl Drawing {
     pub fn to_pdf(&self) -> Vec<u8> {
         let (w, h) = self.size;
         let pages = [(210.0, 297.0), (297.0, 210.0), (297.0, 420.0), (420.0, 297.0)];
-        let (pw, ph) = pages
+        let paper = pages
             .into_iter()
             .find(|&(pw, ph)| w <= pw && h <= ph)
             .unwrap_or((w + 20.0, h + 20.0));
+        pdf(&[(self, paper)])
+    }
+
+    /// PDF drawing commands for this drawing centred on a page.
+    fn pdf_content(&self, (pw, ph): (f64, f64)) -> String {
+        let (w, h) = self.size;
         let k = 72.0 / 25.4;
         let x = |v: f64| (v - self.origin.0 + (pw - w) / 2.0) * k;
         let y = |v: f64| (ph - (v - self.origin.1 + (ph - h) / 2.0)) * k;
         let mut c = String::from("1 J 1 j\n");
+        if let Some(i) = &self.image {
+            let (iw, ih) = i.size;
+            writeln!(c, "q {:.3} 0 0 {:.3} {:.3} {:.3} cm /Im Do Q", iw * k, ih * k, x(i.at.0), y(i.at.1 + ih)).unwrap();
+        }
         for p in &self.prims {
             let ink = match *p {
                 Prim::Line(_, _, i) | Prim::Circle(_, _, i) => i,
@@ -181,26 +208,69 @@ impl Drawing {
                 }
             }
         }
-        let objs = [
-            "<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>".to_string(),
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
-            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.3} {:.3}] /Contents 4 0 R /Resources << >> >>", pw * k, ph * k),
-            format!("<< /Length {} >>\nstream\n{c}endstream", c.len()),
-        ];
-        let mut out = String::from("%PDF-1.4\n");
-        let mut offsets = vec![];
-        for (i, o) in objs.iter().enumerate() {
-            offsets.push(out.len());
-            write!(out, "{} 0 obj\n{o}\nendobj\n", i + 1).unwrap();
-        }
-        let xref = out.len();
-        write!(out, "xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).unwrap();
-        for o in offsets {
-            write!(out, "{o:010} 00000 n \n").unwrap();
-        }
-        write!(out, "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).unwrap();
-        out.into_bytes()
+        c
     }
+}
+
+fn stream(dict: &str, data: &[u8]) -> Vec<u8> {
+    let mut o = format!("<< {dict}/Length {} >>\nstream\n", data.len()).into_bytes();
+    o.extend_from_slice(data);
+    o.extend_from_slice(b"\nendstream");
+    o
+}
+
+fn deflate(data: &[u8]) -> Vec<u8> {
+    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    // Writing to memory cannot fail.
+    z.write_all(data).and_then(|_| z.finish()).expect("in-memory compression")
+}
+
+/// A PDF with one drawing per page, each centred at true size on its own
+/// paper size (mm).
+pub fn pdf(pages: &[(&Drawing, (f64, f64))]) -> Vec<u8> {
+    let k = 72.0 / 25.4;
+    // Objects 1 and 2 are the catalogue and page list, filled in at the end.
+    let mut objs: Vec<Vec<u8>> = vec![vec![], vec![]];
+    let mut kids = String::new();
+    for &(d, paper) in pages {
+        let mut resources = String::new();
+        if let Some(i) = &d.image {
+            let dict = format!(
+                "/Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode ",
+                i.pixels.0, i.pixels.1
+            );
+            objs.push(stream(&dict, &deflate(&i.rgb)));
+            resources = format!("/XObject << /Im {} 0 R >>", objs.len());
+        }
+        objs.push(stream("", d.pdf_content(paper).as_bytes()));
+        let content = objs.len();
+        let page = format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.3} {:.3}] /Contents {content} 0 R /Resources << {resources} >> >>",
+            paper.0 * k,
+            paper.1 * k
+        );
+        objs.push(page.into_bytes());
+        write!(kids, "{} 0 R ", objs.len()).unwrap();
+    }
+    objs[0] = b"<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>".to_vec();
+    objs[1] = format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.trim(), pages.len()).into_bytes();
+
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let mut offsets = vec![];
+    for (i, o) in objs.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        out.extend_from_slice(o);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let xref = out.len();
+    let mut tail = format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1);
+    for o in offsets {
+        writeln!(tail, "{o:010} 00000 n ").unwrap();
+    }
+    write!(tail, "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).unwrap();
+    out.extend_from_slice(tail.as_bytes());
+    out
 }
 
 /// Strokes on a 4 (wide) by 6 (tall) grid: each word is a polyline of x,y digits.

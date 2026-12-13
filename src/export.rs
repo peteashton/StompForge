@@ -52,7 +52,7 @@ fn shape(d: &mut Drawing, c: (f64, f64), s: Shape, ink: Ink, dashed: bool) {
     }
 }
 
-fn rounded_rect(d: &mut Drawing, w: f64, h: f64, r: f64, ink: Ink) {
+pub(crate) fn rounded_rect(d: &mut Drawing, w: f64, h: f64, r: f64, ink: Ink) {
     let (x, y) = (w / 2.0, h / 2.0);
     let r = r.clamp(0.0, x.min(y));
     d.line((-x + r, -y), (x - r, -y), ink);
@@ -70,7 +70,7 @@ fn rounded_rect(d: &mut Drawing, w: f64, h: f64, r: f64, ink: Ink) {
     }
 }
 
-fn dim(s: Shape) -> String {
+pub(crate) fn dim(s: Shape) -> String {
     match s {
         Shape::Circle { d } => format!("Ø{d:.1}"),
         Shape::Rect { w, h } => format!("{w:.1}X{h:.1}"),
@@ -258,6 +258,19 @@ impl ExportFile {
             Self::KeepoutsSvg => "Keep-out areas, for EDA import",
             Self::KeepoutsDxf => "Keep-out areas, DXF",
             Self::PositionsCsv => "Table of part positions",
+        }
+    }
+
+    /// When you would want this file.
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::DrillPdf => "Print this at 100%, cut out the cross shape, fold the tabs down the sides of the box, tape it on and centre-punch through the crosses.",
+            Self::DrillSvg => "The same template as an editable vector drawing. Use it to add to the template in Inkscape, Illustrator and the like, or to send to a laser cutter or drilling service.",
+            Self::ControlsSvg => "Outlines and shaft centres of the pots, switches and LEDs that mount on the board. Import it into KiCad (User.Comments or a similar layer) to place their footprints.",
+            Self::ControlsDxf => "The same controls guide as DXF, for EDA or CAD programs that import DXF better than SVG.",
+            Self::KeepoutsSvg => "Walls, screw bosses, jacks and other parts inside the box. Import it alongside the controls guide to see where the board and tall components must not go.",
+            Self::KeepoutsDxf => "The same keep-out guide as DXF, for EDA or CAD programs that import DXF better than SVG.",
+            Self::PositionsCsv => "A spreadsheet table of every part's position, side and hole size. Handy for typing exact coordinates or for your build notes.",
         }
     }
 
