@@ -4,7 +4,7 @@ use super::menus::entry;
 use super::{App, colour, theme};
 use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use stompforge::arrange::*;
-use stompforge::check::{Issue, bosses, overlap};
+use stompforge::check::{Issue, bosses, check, overlap};
 use stompforge::export::{from_sheet, sheet_shape, to_sheet};
 use stompforge::model::*;
 
@@ -152,6 +152,15 @@ impl App {
         snap(c, &guides, map.tol(), grid)
     }
 
+    /// Where the armed part would go with the pointer at `m`, and the guides
+    /// that put it there.
+    fn landing(&self, map: Map, m: (f64, f64), alt: bool) -> Option<(Face, f64, f64, Vec<Target>)> {
+        let (face, ..) = panel_at(&self.project.enclosure, m.0, m.1)?;
+        let (x, y, hits) = self.snapped(m, face, &[], map, alt);
+        let (u, v) = from_sheet(&self.project.enclosure, face, x, y);
+        Some((face, u, v, hits))
+    }
+
     fn start_drag(&mut self, map: Map, at: Pos2, add: bool) {
         let m = map.mm(at);
         // Handles of whatever is selected come first.
@@ -292,9 +301,7 @@ impl App {
     fn click(&mut self, map: Map, at: Pos2, add: bool, alt: bool) {
         let m = map.mm(at);
         if let Some(part) = self.armed.clone() {
-            if let Some((face, ..)) = panel_at(&self.project.enclosure, m.0, m.1) {
-                let (x, y, _) = self.snapped(m, face, &[], map, alt);
-                let (u, v) = from_sheet(&self.project.enclosure, face, x, y);
+            if let Some((face, u, v, _)) = self.landing(map, m, alt) {
                 let i = self.project.add(part, face, u, v);
                 self.select_part(i);
                 // Shift keeps the part armed for placing several.
@@ -455,6 +462,23 @@ impl App {
         let metal = if dark { Color32::from_gray(52) } else { Color32::from_gray(222) };
         let line = Stroke::new(1.0, faint);
 
+        // A part waiting to be placed is shown, snapped and fit-checked, as if
+        // it were already there under the pointer.
+        let mut guides = self.view.guides.clone();
+        let mut guide_face = self.view.face;
+        let ghost = self.armed.as_ref().filter(|_| self.view.drag.is_none()).and_then(|part| {
+            let (face, u, v, hits) = self.landing(map, map.mm(resp.hover_pos()?), alt)?;
+            (guides, guide_face) = (hits, face);
+            let mut with = self.project.clone();
+            let i = with.add(part.clone(), face, u, v);
+            let issues = check(&with);
+            Some((with, issues, i))
+        });
+        let (shown, issues, ghost) = match &ghost {
+            Some((with, issues, i)) => (with, issues.as_slice(), Some(*i)),
+            None => (&self.project, issues, None),
+        };
+
         // Panels.
         let (w, l, d) = (e.width, e.length, e.depth);
         let panels = [
@@ -502,7 +526,7 @@ impl App {
                 painter.rect(map.area(c, w, h), 1.0, fill, stroke, StrokeKind::Middle);
             }
         };
-        for (i, it) in self.project.items.iter().enumerate() {
+        for (i, it) in shown.items.iter().enumerate() {
             let worst = issues.iter().filter(|x| x.items.contains(&i)).map(|x| x.severity).max();
             let tint = match worst {
                 Some(s) => colour(s),
@@ -511,7 +535,7 @@ impl App {
             };
             let (bu, bv) = it.body_centre();
             let body = to_sheet(&e, it.face, bu, bv);
-            let chosen = self.selected.contains(&i);
+            let chosen = self.selected.contains(&i) || ghost == Some(i);
             let width = if chosen { 3.0 } else { 1.2 };
             draw(body, sheet_shape(it.face, it.body()), tint.gamma_multiply(0.22), Stroke::new(width, tint));
             let c = to_sheet(&e, it.face, it.u, it.v);
@@ -553,7 +577,7 @@ impl App {
         let outline = |r: Rect| {
             painter.rect_stroke(r.expand(2.0), 3.0, Stroke::new(2.0, guide), StrokeKind::Outside);
         };
-        for t in &self.view.guides {
+        for t in &guides {
             let [a, b] = match t.axis {
                 Axis::X => {
                     let x = map.scr((t.at, 0.0)).x;
@@ -567,7 +591,7 @@ impl App {
             painter.line_segment([a, b], Stroke::new(1.0, guide));
             match t.source {
                 Source::Enclosure => {
-                    if let Some(&(_, c, pw, ph)) = panels.iter().find(|p| p.0 == self.view.face) {
+                    if let Some(&(_, c, pw, ph)) = panels.iter().find(|p| p.0 == guide_face) {
                         outline(map.area(c, pw, ph));
                     }
                 }
@@ -598,15 +622,19 @@ impl App {
         if let Some((face, u, v)) = panel_at(&e, m.0, m.1) {
             self.view.cursor = format!("{face:?}   {u:.1}, {v:.1} mm");
         }
+        if let Some(it) = ghost.and_then(|i| shown.items.get(i)) {
+            self.view.cursor = format!("{:?}   {:.1}, {:.1} mm", it.face, it.u + 0.0, it.v + 0.0);
+        }
         if let Some(p) = &self.armed {
             let (w, h) = p.body.size();
-            let ghost = Stroke::new(1.0, ink);
+            let stroke = Stroke::new(1.0, ink);
             match p.body {
+                _ if ghost.is_some() => {}
                 Shape::Circle { .. } => {
-                    painter.circle_stroke(pos, w as f32 / 2.0 * map.scale, ghost);
+                    painter.circle_stroke(pos, w as f32 / 2.0 * map.scale, stroke);
                 }
                 Shape::Rect { .. } => {
-                    painter.rect_stroke(Rect::from_center_size(pos, Vec2::new(w as f32, h as f32) * map.scale), 1.0, ghost, StrokeKind::Middle);
+                    painter.rect_stroke(Rect::from_center_size(pos, Vec2::new(w as f32, h as f32) * map.scale), 1.0, stroke, StrokeKind::Middle);
                 }
             }
             ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
