@@ -1,4 +1,4 @@
-# StompForge (version 0.6)
+# StompForge (version 0.7)
 
 Lay out a pedal enclosure first, then get the drill template and the PCB
 placement guide from the same layout.
@@ -98,3 +98,10 @@ guides" clear. If the pots are on the B side (F faces the back lid), tick it.
 StompForge is free software under the GNU General Public License, version 3
 (see `LICENSE`). The bundled Inter font is under the SIL Open Font License
 (see `assets/fonts/OFL.txt`).
+
+## Settings and layout (0.7)
+
+- **File > Settings** (Ctrl/⌘ comma) holds the appearance (follow system, light or dark), the enclosure list filter (all, or only boxes whose drill template fits one A4 or A3 sheet), the grid, snapping, knobs and the toolbox columns.
+- The toolbox has an artwork button (SVG import). The Artwork section of the Properties panel appears only once artwork is loaded.
+- The enclosure tool opens a pop-up beside the toolbox that closes when you click anywhere else.
+- The right-hand panel has a Properties part and a Fit checks part, separated by a divider you can drag.

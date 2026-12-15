@@ -1,5 +1,6 @@
 //! Menu bar, shared menu entries, keyboard shortcuts and help.
 
+use stompforge::print::Paper;
 use super::files::{After, confirm};
 use super::App;
 use eframe::egui::{self, Button, Key, KeyboardShortcut, Modifiers, Ui};
@@ -183,6 +184,10 @@ impl App {
                     self.open_print();
                 }
                 ui.separator();
+                if entry(ui, true, "Settings…", Some((CMD, Key::Comma))) {
+                    self.show_settings = true;
+                }
+                ui.separator();
                 if entry(ui, true, "Quit", None) {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
@@ -218,31 +223,6 @@ impl App {
                 }
                 if entry(ui, true, "Fit to window", Some((CMD, Key::Num0))) {
                     self.view.fit();
-                }
-                ui.separator();
-                let mut two = self.settings.tool_columns > 1;
-                let mut changed = ui.checkbox(&mut two, "Two-column toolbox").changed();
-                self.settings.tool_columns = if two { 2 } else { 1 };
-                if entry(ui, true, "Enclosure…", None) {
-                    self.show_enclosure = true;
-                }
-                changed |= ui.checkbox(&mut self.settings.guides, "Snap to guides").changed();
-                changed |= ui.checkbox(&mut self.settings.knobs, "Show knobs").changed();
-                ui.menu_button("Grid", |ui| {
-                    for (v, n) in [(0.0, "Off"), (0.1, "0.1 mm"), (0.5, "0.5 mm"), (1.0, "1 mm"), (1.27, "1.27 mm"), (2.54, "2.54 mm")] {
-                        changed |= ui.radio_value(&mut self.settings.grid, v, n).changed();
-                    }
-                });
-                ui.menu_button("Appearance", |ui| {
-                    for (v, n) in [(0, "Follow system"), (1, "Light"), (2, "Dark")] {
-                        if ui.radio_value(&mut self.settings.theme, v, n).changed() {
-                            changed = true;
-                            self.apply_theme(ui.ctx());
-                        }
-                    }
-                });
-                if changed {
-                    self.save_settings();
                 }
             });
             ui.menu_button("Help", |ui| {
@@ -296,6 +276,9 @@ impl App {
         if pressed(CMD, Key::P) {
             self.open_print();
         }
+        if pressed(CMD, Key::Comma) {
+            self.show_settings = true;
+        }
         // macOS has its own Quit shortcut.
         if !cfg!(target_os = "macos") && pressed(CMD, Key::Q) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -346,6 +329,68 @@ impl App {
                     a.y += dy;
                 }
             }
+        }
+    }
+
+    pub fn settings_window(&mut self, ctx: &egui::Context) {
+        if !self.show_settings {
+            return;
+        }
+        let mut open = true;
+        let mut changed = false;
+        let mut theme_changed = false;
+        egui::Window::new("Settings").open(&mut open).collapsible(false).resizable(false).default_pos([260.0, 90.0]).show(ctx, |ui| {
+            egui::Grid::new("settings").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+                ui.label("Appearance");
+                ui.horizontal(|ui| {
+                    for (v, n) in [(0, "Follow system"), (1, "Light"), (2, "Dark")] {
+                        theme_changed |= ui.radio_value(&mut self.settings.theme, v, n).changed();
+                    }
+                });
+                ui.end_row();
+
+                ui.label("Enclosure list");
+                ui.vertical(|ui| {
+                    changed |= ui.radio_value(&mut self.settings.only_fitting, None, "All sizes").changed();
+                    for p in [Paper::A4, Paper::A3] {
+                        let text = format!("Only those fitting one {} sheet", p.name());
+                        changed |= ui.radio_value(&mut self.settings.only_fitting, Some(p), text).changed();
+                    }
+                    ui.weak("Bigger templates are split over several sheets when printed.");
+                });
+                ui.end_row();
+
+                ui.label("Grid");
+                let names = [(0.0, "Off"), (0.1, "0.1 mm"), (0.5, "0.5 mm"), (1.0, "1 mm"), (1.27, "1.27 mm"), (2.54, "2.54 mm")];
+                let now = names.iter().find(|(v, _)| *v == self.settings.grid).map_or("Custom", |n| n.1);
+                egui::ComboBox::from_id_salt("grid").selected_text(now).show_ui(ui, |ui| {
+                    for (v, n) in names {
+                        changed |= ui.selectable_value(&mut self.settings.grid, v, n).changed();
+                    }
+                });
+                ui.end_row();
+
+                ui.label("Placing parts");
+                ui.vertical(|ui| {
+                    changed |= ui.checkbox(&mut self.settings.guides, "Snap to guides").changed();
+                    changed |= ui.checkbox(&mut self.settings.knobs, "Show knobs").changed();
+                });
+                ui.end_row();
+
+                ui.label("Toolbox");
+                ui.horizontal(|ui| {
+                    changed |= ui.radio_value(&mut self.settings.tool_columns, 1, "One column").changed();
+                    changed |= ui.radio_value(&mut self.settings.tool_columns, 2, "Two columns").changed();
+                });
+                ui.end_row();
+            });
+        });
+        self.show_settings = open;
+        if theme_changed {
+            self.apply_theme(ctx);
+        }
+        if changed || theme_changed {
+            self.save_settings();
         }
     }
 

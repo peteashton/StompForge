@@ -33,6 +33,9 @@ pub struct App {
     armed: Option<Part>,
     flyout: Option<toolbox::Flyout>,
     show_enclosure: bool,
+    /// Where the enclosure tool is, so its pop-up can hang off it and a click on it is not "outside".
+    enclosure_button: egui::Rect,
+    show_settings: bool,
     clipboard: Vec<Item>,
     view: canvas::View,
     art: art::ArtCache,
@@ -79,6 +82,8 @@ pub fn run(file: Option<PathBuf>) -> eframe::Result {
     )
 }
 
+use panels::title_bar;
+
 fn icon() -> Option<egui::IconData> {
     const PX: u32 = 256;
     let rgba = stompforge::raster::square_rgba(include_str!("../../assets/icon/stompforge.svg"), PX)?;
@@ -110,6 +115,8 @@ impl App {
             armed: None,
             flyout: None,
             show_enclosure: false,
+            enclosure_button: egui::Rect::NOTHING,
+            show_settings: false,
             clipboard: vec![],
             view: Default::default(),
             art: Default::default(),
@@ -431,6 +438,7 @@ impl eframe::App for App {
         // first, then the enclosure window.
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.flyout.is_none() && !egui::Popup::is_any_open(&ctx) {
             self.show_enclosure = false;
+            self.show_settings = false;
         }
         let modal = self.recovery.is_some() || self.pending.is_some() || self.show_export || self.print.is_some() || self.new_part.is_some();
         if !modal {
@@ -449,12 +457,20 @@ impl eframe::App for App {
         });
         let issues: Vec<Issue> = check(&self.project);
         egui::Panel::right("right").default_size(290.0).show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| self.right_panel(ui, &issues));
+            // The checks sit under a divider that can be dragged.
+            egui::Panel::bottom("fit_checks").resizable(true).default_size(190.0).size_range(70.0..=600.0).show(ui, |ui| {
+                self.fit_checks(ui, &issues);
+            });
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+                title_bar(ui, "Properties");
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.right_panel(ui));
+            });
         });
         // The panels above may have added or removed items.
         let issues = check(&self.project);
         egui::CentralPanel::default().show(ui, |ui| self.canvas(ui, &issues));
         self.enclosure_window(&ctx);
+        self.settings_window(&ctx);
         self.part_window(&ctx);
         self.export_window(&ctx);
         self.print_window(&ctx);

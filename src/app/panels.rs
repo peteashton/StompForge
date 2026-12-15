@@ -8,7 +8,6 @@ use std::ops::RangeInclusive;
 use stompforge::arrange::*;
 use stompforge::check::Issue;
 use stompforge::model::*;
-use stompforge::print::Paper;
 
 /// A grid row holding a length; whole millimetres unless `step` says finer.
 fn row(ui: &mut Ui, label: &str, v: &mut f64, step: f64, range: RangeInclusive<f64>) {
@@ -91,6 +90,16 @@ fn section(ui: &mut Ui, title: &str, open: bool, body: impl FnOnce(&mut Ui)) {
     egui::CollapsingHeader::new(egui::RichText::new(title).heading()).id_salt(title.split(' ').next()).default_open(open).show(ui, body);
 }
 
+/// A full-width heading strip for a part of a panel.
+pub fn title_bar(ui: &mut Ui, title: &str) {
+    let fill = ui.visuals().widgets.inactive.weak_bg_fill;
+    egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(egui::RichText::new(title).strong().size(15.0));
+    });
+    ui.add_space(4.0);
+}
+
 fn template_size(e: &Enclosure) -> (f64, f64) {
     stompforge::export::drill_template(&Project { enclosure: e.clone(), ..Default::default() }).size
 }
@@ -115,21 +124,9 @@ impl App {
                     }
                 }
             });
-        ui.horizontal(|ui| {
-            ui.label("List");
-            let text = wanted.map_or("all sizes".to_string(), |p| format!("fits one {} sheet", p.name()));
-            egui::ComboBox::from_id_salt("fitting").selected_text(text).show_ui(ui, |ui| {
-                let mut changed = ui.selectable_value(&mut self.settings.only_fitting, None, "All sizes").changed();
-                for p in [Paper::A4, Paper::A3] {
-                    changed |= ui.selectable_value(&mut self.settings.only_fitting, Some(p), format!("Drill template fits one {} sheet", p.name())).changed();
-                }
-                if changed {
-                    self.save_settings();
-                }
-            });
-        })
-        .response
-        .on_hover_text("Bigger templates are split over several sheets when printed");
+        if let Some(p) = wanted {
+            ui.weak(format!("Only boxes whose template fits one {} sheet are listed (see Settings).", p.name()));
+        }
         let e = self.project.enclosure.clone();
         let shape = if e.width > e.length { "landscape" } else { "portrait" };
         ui.horizontal(|ui| {
@@ -304,12 +301,7 @@ impl App {
     }
 
     fn artwork_panel(&mut self, ui: &mut Ui) {
-        let Some(a) = &mut self.project.artwork else {
-            if ui.button("Import SVG…").clicked() {
-                self.import_artwork_dialog();
-            }
-            return;
-        };
+        let Some(a) = &mut self.project.artwork else { return };
         ui.label(&a.name);
         let mut centre = None;
         ui.horizontal(|ui| {
@@ -350,7 +342,7 @@ impl App {
         }
     }
 
-    pub fn right_panel(&mut self, ui: &mut Ui, issues: &[Issue]) {
+    pub fn right_panel(&mut self, ui: &mut Ui) {
         section(ui, "Project", true, |ui| {
             egui::Grid::new("project").show(ui, |ui| {
                 ui.label("Title");
@@ -361,8 +353,16 @@ impl App {
         });
         section(ui, "Selection", true, |ui| self.selection_panel(ui));
         section(ui, "PCB", true, |ui| self.pcb_panel(ui));
-        section(ui, "Artwork", true, |ui| self.artwork_panel(ui));
-        section(ui, &format!("Fit checks ({})", issues.len()), true, |ui| {
+        // Only once some artwork has been imported.
+        if self.project.artwork.is_some() {
+            section(ui, "Artwork", true, |ui| self.artwork_panel(ui));
+        }
+    }
+
+    pub fn fit_checks(&mut self, ui: &mut Ui, issues: &[Issue]) {
+        title_bar(ui, &format!("Fit checks ({})", issues.len()));
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.add_space(4.0);
             if issues.is_empty() {
                 ui.weak("No problems found.");
             }
@@ -372,6 +372,7 @@ impl App {
                     self.clear_selection();
                     self.selected = issue.items.clone();
                 }
+                ui.add_space(7.0);
             }
         });
     }

@@ -61,6 +61,7 @@ enum Icon {
     Enclosure,
     Part(Kind),
     Add,
+    Artwork,
 }
 
 /// The fly-out, and whether the press that opened it is still going on.
@@ -163,6 +164,11 @@ fn paint(p: &Painter, r: Rect, icon: Icon, ink: Color32) {
             block(4.0, 6.0, 16.0, 12.0, 2.0, pen);
             disc(12.0, 12.0, 5.0, ORANGE);
         }
+        Icon::Artwork => {
+            block(3.5, 5.0, 17.0, 14.0, 2.0, pen);
+            path(&[(4.5, 17.0), (9.0, 11.5), (12.5, 15.0), (15.0, 12.5), (19.5, 17.0)], false, pen);
+            disc(16.0, 8.8, 3.0, ORANGE);
+        }
         Icon::Add => {
             line((12.0, 5.0), (12.0, 19.0), pen);
             line((5.0, 12.0), (19.0, 12.0), pen);
@@ -253,7 +259,9 @@ impl App {
                 }
             } else {
                 let name = format!("Enclosure: {}", self.project.enclosure.name);
-                if tool(ui, Icon::Enclosure, self.show_enclosure, false).on_hover_text(name).clicked() {
+                let r = tool(ui, Icon::Enclosure, self.show_enclosure, false);
+                self.enclosure_button = r.rect;
+                if r.on_hover_text(name).clicked() {
                     self.show_enclosure = !self.show_enclosure;
                 }
             }
@@ -262,9 +270,13 @@ impl App {
         let kinds: Vec<Kind> = Kind::ALL.into_iter().filter(|&k| list.iter().any(|(p, _)| Kind::of(p) == k)).collect();
         grid(ui, "parts", kinds.len(), &mut |ui, i| self.part_tool(ui, kinds[i], &list));
         ui.separator();
-        grid(ui, "new", 1, &mut |ui, _| {
-            if tool(ui, Icon::Add, false, false).on_hover_text("Define a new part…").clicked() {
-                self.define_part();
+        grid(ui, "new", 2, &mut |ui, i| {
+            if i == 0 {
+                if tool(ui, Icon::Add, false, false).on_hover_text("Define a new part…").clicked() {
+                    self.define_part();
+                }
+            } else if tool(ui, Icon::Artwork, false, false).on_hover_text("Import artwork (SVG)…").clicked() {
+                self.import_artwork_dialog();
             }
         });
         self.flyout_window(ui.ctx(), &list);
@@ -368,20 +380,30 @@ impl App {
         }
     }
 
+    /// The enclosure pop-up, hung off its tool like the fly-outs. A click
+    /// anywhere else puts it away.
     pub fn enclosure_window(&mut self, ctx: &egui::Context) {
         if !self.show_enclosure {
             return;
         }
-        let mut open = true;
-        egui::Window::new("Enclosure")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .default_pos([self.toolbox_width() + 10.0, 48.0])
+        let (pressed, pointer) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.interact_pos()));
+        let height = (ctx.content_rect().height() - 70.0).max(200.0);
+        let shown = egui::Area::new(egui::Id::NULL.with("enclosure pop-up"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(self.enclosure_button.right_top() + vec2(6.0, 0.0))
+            .constrain(true)
             .show(ctx, |ui| {
-                ui.set_width(270.0);
-                self.enclosure_panel(ui);
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_width(270.0);
+                    ui.strong("Enclosure");
+                    ui.add_space(2.0);
+                    egui::ScrollArea::vertical().max_height(height).show(ui, |ui| self.enclosure_panel(ui));
+                });
             });
-        self.show_enclosure = open;
+        // The size list opens a pop-up of its own; clicks in it do not count.
+        let outside = pointer.is_some_and(|p| !shown.response.rect.contains(p) && !self.enclosure_button.contains(p));
+        if pressed && outside && !egui::Popup::is_any_open(ctx) {
+            self.show_enclosure = false;
+        }
     }
 }
