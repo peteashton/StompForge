@@ -138,7 +138,11 @@ impl App {
         ctx.set_theme(match self.settings.theme {
             1 => T::Light,
             2 => T::Dark,
-            _ => T::System,
+            // Many Linux desktops do not tell the window; ask them directly.
+            _ => match platform::desktop_theme().filter(|_| ctx.system_theme().is_none()) {
+                Some(dark) => if dark { T::Dark } else { T::Light },
+                None => T::System,
+            },
         });
     }
 

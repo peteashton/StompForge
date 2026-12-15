@@ -228,8 +228,8 @@ impl App {
                                 dialog.current += 1;
                             }
                         });
-                        if !page.fits {
-                            ui.colored_label(ui.visuals().error_fg_color, "Too big for this paper: the edges will be cut off. Try a larger size.");
+                        if page.name.contains(" of ") && page.name.ends_with(')') {
+                            ui.weak("Too big for one sheet, so it is split. Trim the margins, overlap the pieces and match the crosses.");
                         }
                     });
                 });

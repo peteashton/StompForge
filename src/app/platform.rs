@@ -24,3 +24,29 @@ pub fn quit_through_window() {
 
 #[cfg(not(target_os = "macos"))]
 pub fn quit_through_window() {}
+
+/// Whether a Linux desktop is set to dark, if it can be told. GNOME and most
+/// others record it in the `color-scheme` setting; KDE and older GTK setups
+/// are read from the theme name.
+#[cfg(target_os = "linux")]
+pub fn desktop_theme() -> Option<bool> {
+    let ask = |program: &str, args: &[&str]| {
+        let out = std::process::Command::new(program).args(args).output().ok().filter(|o| o.status.success())?;
+        Some(String::from_utf8_lossy(&out.stdout).to_lowercase())
+    };
+    if let Some(s) = ask("gsettings", &["get", "org.gnome.desktop.interface", "color-scheme"]) {
+        if s.contains("prefer-dark") {
+            return Some(true);
+        }
+        if s.contains("prefer-light") {
+            return Some(false);
+        }
+    }
+    let theme = ask("gsettings", &["get", "org.gnome.desktop.interface", "gtk-theme"]).or_else(|| std::env::var("GTK_THEME").ok())?;
+    Some(theme.contains("dark"))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn desktop_theme() -> Option<bool> {
+    None
+}

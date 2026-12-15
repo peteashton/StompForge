@@ -74,7 +74,10 @@ guides" clear. If the pots are on the B side (F faces the back lid), tick it.
   Draft, wall, boss and corner radius were measured for the 1590A, B, N1, BB,
   XX and DD, and are **estimates for the other sizes**. Measure your own box.
 - The templates for the 1590H, A, B, BB, N1, XX, DD and similar fit A4. Larger
-  boxes need A3, and the 1590V and 1590F are bigger than A3.
+  boxes need A3. When you print a template that is bigger than the paper it is
+  split over several overlapping sheets with registration crosses to match up.
+  The enclosure window can list only the boxes whose template fits one A4 or A3
+  sheet.
 - Hole sizes follow common pedal practice. **Part body sizes and depths are
   nominal estimates.** Check them against the datasheets of what you buy.
 - Fit checks use simple boxes and cylinders. Solder lugs, wiring, batteries and

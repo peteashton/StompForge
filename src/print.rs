@@ -1,6 +1,6 @@
 //! The pages offered by the Print dialog.
 
-use crate::draw::{Drawing, Ink, pdf};
+use crate::draw::{Drawing, Ink, Prim, pdf};
 use crate::export::{dim, drill_template, pcb_controls, pcb_keepouts, rounded_rect};
 use crate::model::*;
 use crate::raster::Renderer;
@@ -84,7 +84,7 @@ impl Default for Options {
 }
 
 pub struct Page {
-    pub name: &'static str,
+    pub name: String,
     pub drawing: Drawing,
     /// Paper size in the orientation used (mm).
     pub paper: (f64, f64),
@@ -92,13 +92,94 @@ pub struct Page {
     pub fits: bool,
 }
 
-/// Choose portrait or landscape.
-fn place(name: &'static str, drawing: Drawing, paper: Paper) -> Page {
+impl Paper {
+    /// True if something `w` by `h` mm fits, either way round.
+    pub fn holds(self, (w, h): (f64, f64)) -> bool {
+        let (pw, ph) = self.size();
+        (w <= pw && h <= ph) || (w <= ph && h <= pw)
+    }
+}
+
+/// Unprinted border, and how far neighbouring tiles overlap (mm).
+const MARGIN: f64 = 8.0;
+const OVERLAP: f64 = 10.0;
+
+/// Cut a line down to a rectangle, or drop it.
+fn clip(a: (f64, f64), b: (f64, f64), lo: (f64, f64), hi: (f64, f64)) -> Option<((f64, f64), (f64, f64))> {
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    let d = (b.0 - a.0, b.1 - a.1);
+    for (p, q) in [(-d.0, a.0 - lo.0), (d.0, hi.0 - a.0), (-d.1, a.1 - lo.1), (d.1, hi.1 - a.1)] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+        } else {
+            let r = q / p;
+            if p < 0.0 { t0 = t0.max(r) } else { t1 = t1.min(r) }
+        }
+    }
+    (t0 < t1).then(|| ((a.0 + t0 * d.0, a.1 + t0 * d.1), (a.0 + t1 * d.0, a.1 + t1 * d.1)))
+}
+
+/// A drawing too big for one sheet, cut into overlapping pieces with a
+/// registration cross in each corner. Neighbouring pieces share their crosses.
+fn tiles(name: &str, d: &Drawing, paper: Paper) -> Vec<Page> {
+    let count = |p: (f64, f64)| {
+        let step = |size: f64, avail: f64| ((size - OVERLAP) / (avail - OVERLAP)).ceil().max(1.0) as usize;
+        (step(d.size.0, p.0 - 2.0 * MARGIN), step(d.size.1, p.1 - 2.0 * MARGIN))
+    };
     let (pw, ph) = paper.size();
-    let (w, h) = drawing.size;
-    let holds = |p: (f64, f64)| w <= p.0 && h <= p.1;
-    let size = if !holds((pw, ph)) && (holds((ph, pw)) || w > h) { (ph, pw) } else { (pw, ph) };
-    Page { name, fits: holds(size), drawing, paper: size }
+    // Whichever way round needs fewer sheets.
+    let size = if count((pw, ph)).0 * count((pw, ph)).1 <= count((ph, pw)).0 * count((ph, pw)).1 { (pw, ph) } else { (ph, pw) };
+    let (cols, rows) = count(size);
+    let area = (size.0 - 2.0 * MARGIN, size.1 - 2.0 * MARGIN);
+    // Spread the pieces evenly so the last is not a thin strip.
+    let step = |n: usize, total: f64, avail: f64| if n > 1 { (total - avail) / (n - 1) as f64 } else { 0.0 };
+    let (sx, sy) = (step(cols, d.size.0, area.0), step(rows, d.size.1, area.1));
+    let mut out = vec![];
+    for r in 0..rows {
+        for c in 0..cols {
+            let origin = (d.origin.0 + c as f64 * sx, d.origin.1 + r as f64 * sy);
+            let (lo, hi) = (origin, (origin.0 + area.0, origin.1 + area.1));
+            let mut t = Drawing::new(origin, area);
+            t.image = d.image.clone();
+            for prim in &d.prims {
+                match *prim {
+                    Prim::Line(a, b, ink) => {
+                        if let Some((a, b)) = clip(a, b, lo, hi) {
+                            t.prims.push(Prim::Line(a, b, ink));
+                        }
+                    }
+                    Prim::Circle(m, rad, _) => {
+                        if m.0 + rad >= lo.0 && m.0 - rad <= hi.0 && m.1 + rad >= lo.1 && m.1 - rad <= hi.1 {
+                            t.prims.push(prim.clone());
+                        }
+                    }
+                }
+            }
+            let inset = OVERLAP / 2.0;
+            for (x, y) in [(lo.0 + inset, lo.1 + inset), (hi.0 - inset, lo.1 + inset), (lo.0 + inset, hi.1 - inset), (hi.0 - inset, hi.1 - inset)] {
+                t.cross((x, y), 3.5, Ink::Guide);
+                t.circle((x, y), 4.0, Ink::Guide);
+            }
+            let label = format!("PIECE {} OF {} - ROW {} COLUMN {} - MATCH THE CROSSES", out.len() + 1, rows * cols, r + 1, c + 1);
+            t.text((origin.0 + area.0 / 2.0, origin.1 + inset + 5.0), 1.8, &label);
+            out.push(Page { name: format!("{name} ({} of {})", out.len() + 1, rows * cols), drawing: t, paper: size, fits: true });
+        }
+    }
+    out
+}
+
+/// One page, or pieces if it will not fit the paper. Tables are made to fit.
+fn place(name: &str, drawing: Drawing, paper: Paper) -> Vec<Page> {
+    if paper.holds(drawing.size) {
+        let (pw, ph) = paper.size();
+        let portrait = drawing.size.0 <= pw && drawing.size.1 <= ph;
+        let size = if portrait { (pw, ph) } else { (ph, pw) };
+        vec![Page { name: name.to_string(), drawing, paper: size, fits: true }]
+    } else {
+        tiles(name, &drawing, paper)
+    }
 }
 
 fn scale_bar(d: &mut Drawing, x: f64, y: f64) {
@@ -257,7 +338,7 @@ pub fn pages(p: &Project, o: &Options, renderer: &mut Renderer) -> Vec<Page> {
             Sheet::Positions => positions(p, o.paper),
             Sheet::Bits => bits(p, o.paper),
         };
-        out.extend(drawings.into_iter().map(|d| place(sheet.name(), d, o.paper)));
+        out.extend(drawings.into_iter().flat_map(|d| place(sheet.name(), d, o.paper)));
     }
     out
 }

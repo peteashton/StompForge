@@ -8,6 +8,7 @@ use std::ops::RangeInclusive;
 use stompforge::arrange::*;
 use stompforge::check::Issue;
 use stompforge::model::*;
+use stompforge::print::Paper;
 
 /// A grid row holding a length; whole millimetres unless `step` says finer.
 fn row(ui: &mut Ui, label: &str, v: &mut f64, step: f64, range: RangeInclusive<f64>) {
@@ -90,9 +91,14 @@ fn section(ui: &mut Ui, title: &str, open: bool, body: impl FnOnce(&mut Ui)) {
     egui::CollapsingHeader::new(egui::RichText::new(title).heading()).id_salt(title.split(' ').next()).default_open(open).show(ui, body);
 }
 
+fn template_size(e: &Enclosure) -> (f64, f64) {
+    stompforge::export::drill_template(&Project { enclosure: e.clone(), ..Default::default() }).size
+}
+
 impl App {
     pub fn enclosure_panel(&mut self, ui: &mut Ui) {
-        let sizes = self.library.sizes();
+        let wanted = self.settings.only_fitting;
+        let sizes: Vec<_> = self.library.sizes().into_iter().filter(|s| wanted.is_none_or(|p| p.holds(template_size(s)))).collect();
         egui::ComboBox::from_id_salt("enclosure")
             .width(ui.available_width() - 8.0)
             .height(420.0)
@@ -109,6 +115,21 @@ impl App {
                     }
                 }
             });
+        ui.horizontal(|ui| {
+            ui.label("List");
+            let text = wanted.map_or("all sizes".to_string(), |p| format!("fits one {} sheet", p.name()));
+            egui::ComboBox::from_id_salt("fitting").selected_text(text).show_ui(ui, |ui| {
+                let mut changed = ui.selectable_value(&mut self.settings.only_fitting, None, "All sizes").changed();
+                for p in [Paper::A4, Paper::A3] {
+                    changed |= ui.selectable_value(&mut self.settings.only_fitting, Some(p), format!("Drill template fits one {} sheet", p.name())).changed();
+                }
+                if changed {
+                    self.save_settings();
+                }
+            });
+        })
+        .response
+        .on_hover_text("Bigger templates are split over several sheets when printed");
         let e = self.project.enclosure.clone();
         let shape = if e.width > e.length { "landscape" } else { "portrait" };
         ui.horizontal(|ui| {

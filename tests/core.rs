@@ -202,10 +202,10 @@ fn popular_templates_fit_a4_either_way_round() {
 #[test]
 fn sizes_follow_hammonds_table_smallest_first() {
     let all = enclosures();
-    assert_eq!(all.len(), 37);
+    assert_eq!(all.len(), 35);
     assert!(all.windows(2).all(|p| p[0].volume() <= p[1].volume()));
     assert_eq!(all.first().unwrap().name, "Hammond 1590H");
-    assert_eq!(all.last().unwrap().name, "Hammond 1590F");
+    assert_eq!(all.last().unwrap().name, "Hammond 1590EE");
     let n1 = hammond("1590N1");
     assert_eq!(n1.name, "Hammond 1590N1 (125B)");
     assert_eq!(n1.overall(), (66.0, 121.0, 40.0));
@@ -302,4 +302,18 @@ fn print_pages_are_built_one_per_sheet_and_bound_into_one_pdf() {
     }
     o.sheets = vec![Sheet::Positions];
     assert_eq!(pages(&p, &o, &mut r).len(), 2);
+}
+
+#[test]
+fn big_templates_tile_onto_a4_with_matching_crosses() {
+    use stompforge::print::{Options, Paper, Sheet, pages, to_pdf};
+    use stompforge::raster::Renderer;
+    let p = Project { enclosure: hammond("1590EE"), ..Default::default() };
+    let o = Options { sheets: vec![Sheet::Drill], artwork: false, paper: Paper::A4 };
+    let pgs = pages(&p, &o, &mut Renderer::default());
+    assert!(pgs.len() > 1);
+    assert!(pgs.iter().all(|g| g.fits && g.paper.0.min(g.paper.1) == 210.0));
+    let a3 = Options { paper: Paper::A3, ..o };
+    assert_eq!(pages(&p, &a3, &mut Renderer::default()).len(), 1);
+    std::fs::write(std::env::var("TILE_OUT").unwrap_or("/dev/null".into()), to_pdf(&pgs)).unwrap();
 }

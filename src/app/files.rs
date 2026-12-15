@@ -21,6 +21,8 @@ pub struct Settings {
     pub knobs: bool,
     /// Columns in the toolbox, 1 or 2.
     pub tool_columns: u8,
+    /// Only list boxes whose drill template fits one sheet of this paper.
+    pub only_fitting: Option<stompforge::print::Paper>,
     /// The variant last picked from each tool.
     pub tools: std::collections::BTreeMap<String, String>,
 }
@@ -28,7 +30,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         let export = ["drill-template.pdf", "pcb-controls.svg", "pcb-keepouts.svg"];
-        Settings { print: Default::default(), recent: vec![], export: export.map(String::from).to_vec(), theme: 0, grid: 1.0, guides: true, knobs: true, tool_columns: 1, tools: Default::default() }
+        Settings { print: Default::default(), recent: vec![], export: export.map(String::from).to_vec(), theme: 0, grid: 1.0, guides: true, knobs: true, tool_columns: 1, only_fitting: None, tools: Default::default() }
     }
 }
 
