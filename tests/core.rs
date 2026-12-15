@@ -315,5 +315,9 @@ fn big_templates_tile_onto_a4_with_matching_crosses() {
     assert!(pgs.iter().all(|g| g.fits && g.paper.0.min(g.paper.1) == 210.0));
     let a3 = Options { paper: Paper::A3, ..o };
     assert_eq!(pages(&p, &a3, &mut Renderer::default()).len(), 1);
-    std::fs::write(std::env::var("TILE_OUT").unwrap_or("/dev/null".into()), to_pdf(&pgs)).unwrap();
+    let pdf = to_pdf(&pgs);
+    assert!(pdf.starts_with(b"%PDF"));
+    if let Ok(out) = std::env::var("TILE_OUT") {
+        std::fs::write(out, pdf).unwrap();
+    }
 }
