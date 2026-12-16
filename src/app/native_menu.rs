@@ -199,8 +199,8 @@ impl App {
             }
             // The recent files, when they change.
             if native.shown_recent != self.settings.recent {
-                for old in native.recent.items() {
-                    let _ = native.recent.remove(old.as_ref());
+                for _ in 0..native.recent.items().len() {
+                    let _ = native.recent.remove_at(0);
                 }
                 for (i, path) in self.settings.recent.iter().enumerate() {
                     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
