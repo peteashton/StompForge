@@ -659,9 +659,11 @@ impl App {
             }
             draw(c, sheet_shape(it.face, it.hole()), ui.visuals().extreme_bg_color, Stroke::new(1.2, ink));
             let p = map.scr(c);
-            for v in [Vec2::X, Vec2::Y] {
-                painter.line_segment([p - v * 5.0, p + v * 5.0], Stroke::new(0.8, ink));
-            }
+            // The cross fills the hole, and grows with the zoom.
+            let (hw, hh) = sheet_shape(it.face, it.hole()).size();
+            let (rx, ry) = (hw as f32 / 2.0 * map.scale, hh as f32 / 2.0 * map.scale);
+            painter.line_segment([p - Vec2::X * rx, p + Vec2::X * rx], Stroke::new(0.8, ink));
+            painter.line_segment([p - Vec2::Y * ry, p + Vec2::Y * ry], Stroke::new(0.8, ink));
             let size = sheet_shape(it.face, it.body()).size();
             if chosen {
                 painter.rect_stroke(map.area(body, size.0, size.1).expand(4.0), 3.0, Stroke::new(1.0, accent), StrokeKind::Middle);
