@@ -101,6 +101,11 @@ impl App {
                 self.centre_artwork(x, y);
             }
         }
+        if entry(ui, !a.locked, "Turn a quarter clockwise", None) {
+            if let Some(art) = &mut self.project.artwork {
+                art.quarter();
+            }
+        }
         let (mut locked, mut hidden) = (a.locked, a.hidden);
         ui.checkbox(&mut locked, "Lock position");
         ui.checkbox(&mut hidden, "Hide");

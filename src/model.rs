@@ -373,9 +373,19 @@ pub struct Artwork {
     pub locked: bool,
     #[serde(default)]
     pub hidden: bool,
+    /// Quarter turns clockwise. `width` and `aspect` are as shown, after turning.
+    #[serde(default)]
+    pub turns: u8,
 }
 
 impl Artwork {
+    /// Turn a quarter clockwise about its centre.
+    pub fn quarter(&mut self) {
+        let (w, h) = (self.height(), self.width);
+        self.turns = (self.turns + 1) % 4;
+        self.width = w;
+        self.aspect = h / w;
+    }
     pub fn height(&self) -> f64 {
         self.width * self.aspect
     }

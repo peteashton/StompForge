@@ -28,10 +28,14 @@ impl Renderer {
         let tree = self.parse(&art.svg).ok()?;
         let (pw, ph) = ((w * PX_PER_MM).round() as u32, (l * PX_PER_MM).round() as u32);
         let mut pixmap = tiny_skia::Pixmap::new(pw, ph)?;
-        let left = (art.x - art.width / 2.0 + w / 2.0) * PX_PER_MM;
-        let top = (art.y - art.height() / 2.0 + l / 2.0) * PX_PER_MM;
-        let scale = art.width * PX_PER_MM / tree.size().width() as f64;
-        let place = tiny_skia::Transform::from_row(scale as f32, 0.0, 0.0, scale as f32, left as f32, top as f32);
+        let (cx, cy) = ((art.x + w / 2.0) * PX_PER_MM, (art.y + l / 2.0) * PX_PER_MM);
+        // Width as drawn, before any turning.
+        let flat = if art.turns % 2 == 1 { art.height() } else { art.width };
+        let scale = flat * PX_PER_MM / tree.size().width() as f64;
+        let place = tiny_skia::Transform::from_translate(cx as f32, cy as f32)
+            .pre_rotate(90.0 * (art.turns % 4) as f32)
+            .pre_scale(scale as f32, scale as f32)
+            .pre_translate(-tree.size().width() / 2.0, -tree.size().height() / 2.0);
         resvg::render(&tree, place, &mut pixmap.as_mut());
         let fade = art.opacity.clamp(0.0, 1.0);
         let rgb = pixmap

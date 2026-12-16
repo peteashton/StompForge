@@ -415,6 +415,14 @@ impl App {
             });
             centre = centre_buttons(ui);
         });
+        ui.add_enabled_ui(!a.locked, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Rotation");
+                if ui.button(format!("{}°  turn", a.turns as u32 * 90)).on_hover_text("Turn a quarter clockwise").clicked() {
+                    a.quarter();
+                }
+            });
+        });
         ui.horizontal(|ui| {
             ui.checkbox(&mut a.locked, "Lock");
             ui.checkbox(&mut a.hidden, "Hide");

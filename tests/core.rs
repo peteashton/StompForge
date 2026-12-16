@@ -281,6 +281,7 @@ fn print_pages_are_built_one_per_sheet_and_bound_into_one_pdf() {
         opacity: 0.5,
         locked: false,
         hidden: false,
+        turns: 0,
     });
     let mut o = Options { sheets: Sheet::ALL.to_vec(), artwork: true, paper: Paper::A4 };
     let mut r = Default::default();
@@ -389,4 +390,36 @@ fn text_appears_on_the_drill_template_when_asked() {
     // Old project files have no text in them.
     let json = serde_json::to_string(&Project::example()).unwrap().replace(",\"labels\":[]", "");
     assert!(serde_json::from_str::<Project>(&json).is_ok());
+}
+
+#[test]
+fn turned_artwork_is_drawn_turned_and_swaps_its_size() {
+    use stompforge::raster::Renderer;
+    let mut a = Artwork {
+        name: "a.svg".into(),
+        svg: r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#f00"/></svg>"##.into(),
+        x: 0.0,
+        y: 0.0,
+        width: 40.0,
+        aspect: 0.5,
+        opacity: 1.0,
+        locked: false,
+        hidden: false,
+        turns: 0,
+    };
+    let red_at = |a: &Artwork, dx: f64, dy: f64| {
+        let img = Renderer::default().face(a, 100.0, 100.0).unwrap();
+        let k = img.pixels.0 as f64 / 100.0;
+        let (x, y) = (((50.0 + dx) * k) as usize, ((50.0 + dy) * k) as usize);
+        let i = (y * img.pixels.0 as usize + x) * 3;
+        img.rgb[i + 1] < 100
+    };
+    assert!(red_at(&a, 15.0, 0.0) && !red_at(&a, 0.0, 15.0));
+    a.quarter();
+    assert_eq!((a.width, a.height()), (20.0, 40.0));
+    assert!(red_at(&a, 0.0, 15.0) && !red_at(&a, 15.0, 0.0));
+    for _ in 0..3 {
+        a.quarter();
+    }
+    assert_eq!((a.turns, a.width, a.height()), (0, 40.0, 20.0));
 }

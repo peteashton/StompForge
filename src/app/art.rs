@@ -30,10 +30,11 @@ impl ArtCache {
     /// changed noticeably.
     pub fn texture(&mut self, ctx: &egui::Context, art: &Artwork, px: f32) -> Option<egui::TextureId> {
         let k = key(&art.svg);
+        let shown = k.wrapping_add(art.turns as u64 * 0x9e37_79b9);
         let largest = ctx.input(|i| i.max_texture_side).min(4096) as f64;
         let px = (px as f64).clamp(16.0, largest / art.aspect.max(1.0)) as u32;
         if let Some((tk, w, t)) = &self.texture {
-            if *tk == k && (px as f32 / *w as f32 - 1.0).abs() < 0.25 {
+            if *tk == shown && (px as f32 / *w as f32 - 1.0).abs() < 0.25 {
                 return Some(t.id());
             }
         }
@@ -41,14 +42,20 @@ impl ArtCache {
             self.tree = Some((k, self.renderer.parse(&art.svg).ok()?));
         }
         let tree = &self.tree.as_ref()?.1;
-        let scale = px as f32 / tree.size().width();
-        let height = ((tree.size().height() * scale).round() as u32).max(1);
+        let height = ((px as f64 * art.aspect).round() as u32).max(1);
         let mut pixmap = tiny_skia::Pixmap::new(px, height)?;
-        resvg::render(tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+        // Width as drawn, before any turning.
+        let flat = if art.turns % 2 == 1 { height } else { px } as f32;
+        let scale = flat / tree.size().width();
+        let place = tiny_skia::Transform::from_translate(px as f32 / 2.0, height as f32 / 2.0)
+            .pre_rotate(90.0 * (art.turns % 4) as f32)
+            .pre_scale(scale, scale)
+            .pre_translate(-tree.size().width() / 2.0, -tree.size().height() / 2.0);
+        resvg::render(tree, place, &mut pixmap.as_mut());
         let image = egui::ColorImage::from_rgba_premultiplied([px as usize, height as usize], pixmap.data());
         let texture = ctx.load_texture("artwork", image, egui::TextureOptions::LINEAR);
         let id = texture.id();
-        self.texture = Some((k, px, texture));
+        self.texture = Some((shown, px, texture));
         Some(id)
     }
 }

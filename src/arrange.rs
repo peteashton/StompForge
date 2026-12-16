@@ -293,5 +293,6 @@ pub fn rotate_with_contents(p: &mut Project) {
     }
     if let Some(a) = &mut p.artwork {
         (a.x, a.y) = (-a.y, a.x);
+        a.quarter();
     }
 }
