@@ -50,3 +50,158 @@ pub fn desktop_theme() -> Option<bool> {
 pub fn desktop_theme() -> Option<bool> {
     None
 }
+
+/// Make `.stomp` files open with this program for the current user. Returns a
+/// line to show. (On macOS the app bundle declares the file type instead.)
+#[cfg(target_os = "linux")]
+pub fn register_file_type() -> Result<String, String> {
+    use std::{fs, process::Command};
+    let exe = std::env::var("APPIMAGE").map(std::path::PathBuf::from).or_else(|_| std::env::current_exe()).map_err(|e| e.to_string())?;
+    let data = dirs::data_dir().ok_or("no data folder")?;
+    let write = |rel: &str, bytes: &[u8]| -> Result<(), String> {
+        let path = data.join(rel);
+        fs::create_dir_all(path.parent().ok_or("bad path")?).map_err(|e| e.to_string())?;
+        fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    write(
+        "mime/packages/stompforge.xml",
+        br#"<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-stompforge">
+    <comment>StompForge project</comment>
+    <glob pattern="*.stomp"/>
+    <icon name="stompforge"/>
+  </mime-type>
+</mime-info>
+"#,
+    )?;
+    write("icons/hicolor/256x256/apps/stompforge.png", include_bytes!("../../assets/icon/stompforge-256.png"))?;
+    write(
+        "applications/stompforge.desktop",
+        format!(
+            "[Desktop Entry]\nType=Application\nName=StompForge\nComment=Guitar pedal enclosure layout\nExec=\"{}\" %f\nIcon=stompforge\nMimeType=application/x-stompforge;\nCategories=Graphics;Electronics;\n",
+            exe.display()
+        )
+        .as_bytes(),
+    )?;
+    // Tell the desktop; each of these is a nicety that may not be installed.
+    let run = |program: &str, args: &[&str]| {
+        let _ = Command::new(program).args(args).output();
+    };
+    run("update-mime-database", &[&data.join("mime").to_string_lossy()]);
+    run("update-desktop-database", &[&data.join("applications").to_string_lossy()]);
+    run("xdg-mime", &["default", "stompforge.desktop", "application/x-stompforge"]);
+    run("gtk-update-icon-cache", &["-f", "-t", &data.join("icons/hicolor").to_string_lossy()]);
+    Ok(format!("Done: .stomp files now open with {}", exe.display()))
+}
+
+#[cfg(target_os = "windows")]
+pub fn register_file_type() -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = exe.display().to_string();
+    let set = |key: &str, value: &str| -> Result<(), String> {
+        let status = std::process::Command::new("reg")
+            .args(["add", &format!("HKCU\\Software\\Classes\\{key}"), "/ve", "/d", value, "/f"])
+            .creation_flags(0x0800_0000) // no console window
+            .output()
+            .map_err(|e| e.to_string())?;
+        if status.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&status.stderr).trim().to_string()) }
+    };
+    set(".stomp", "StompForge.Project")?;
+    set("StompForge.Project", "StompForge project")?;
+    set("StompForge.Project\\DefaultIcon", &format!("\"{exe}\",0"))?;
+    set("StompForge.Project\\shell\\open\\command", &format!("\"{exe}\" \"%1\""))?;
+    Ok("Done: .stomp files now open with StompForge. Explorer may need a moment, or a restart, to show the icon.".into())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+pub fn register_file_type() -> Result<String, String> {
+    Err("Not needed on this system".into())
+}
+
+/// Files that Finder asked the app to open (macOS only).
+#[cfg(target_os = "macos")]
+pub mod opened {
+    use objc2::runtime::{AnyObject, NSObject};
+    use objc2::{ClassType, class, define_class, msg_send, rc::Retained, sel};
+    use objc2_foundation::NSString;
+    use std::path::PathBuf;
+    use std::sync::{Mutex, OnceLock};
+
+    static FILES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    static WAKE: OnceLock<eframe::egui::Context> = OnceLock::new();
+
+    /// "file:///Users/me/My%20Box.stomp" to a path.
+    fn from_url(url: &str) -> Option<PathBuf> {
+        let rest = url.strip_prefix("file://")?;
+        let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+        let bytes = rest.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            let hex = (bytes[i] == b'%' && i + 2 < bytes.len()).then(|| std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok())).flatten();
+            if let Some(b) = hex {
+                out.push(b);
+                i += 3;
+            } else {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+        String::from_utf8(out).ok().map(PathBuf::from)
+    }
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[name = "StompForgeOpenHandler"]
+        struct OpenHandler;
+
+        impl OpenHandler {
+            // The "open documents" Apple event: the files are a list in the direct object.
+            #[unsafe(method(handleOpen:withReplyEvent:))]
+            fn handle_open(&self, event: &AnyObject, _reply: &AnyObject) {
+                // SAFETY: standard NSAppleEventDescriptor methods.
+                unsafe {
+                    let list: Option<Retained<AnyObject>> = msg_send![event, paramDescriptorForKeyword: 0x2D2D_2D2Du32];
+                    let Some(list) = list else { return };
+                    let count: isize = msg_send![&*list, numberOfItems];
+                    let mut found = vec![];
+                    for i in 1..=count {
+                        let item: Option<Retained<AnyObject>> = msg_send![&*list, descriptorAtIndex: i];
+                        let text: Option<Retained<NSString>> = item.and_then(|item| msg_send![&*item, stringValue]);
+                        if let Some(path) = text.and_then(|t| from_url(&t.to_string())) {
+                            found.push(path);
+                        }
+                    }
+                    if let Ok(mut files) = FILES.lock() {
+                        files.extend(found);
+                    }
+                }
+                if let Some(ctx) = WAKE.get() {
+                    ctx.request_repaint();
+                }
+            }
+        }
+    );
+
+    /// Start listening for the "open documents" event. Safe to call more than once.
+    pub fn listen() {
+        let handler: Retained<OpenHandler> = unsafe { msg_send![OpenHandler::class(), new] };
+        let manager: Retained<AnyObject> = unsafe { msg_send![class!(NSAppleEventManager), sharedAppleEventManager] };
+        // 'aevt' and 'odoc'
+        unsafe {
+            let _: () = msg_send![&*manager, setEventHandler: &*handler, andSelector: sel!(handleOpen:withReplyEvent:), forEventClass: 0x6165_7674u32, andEventID: 0x6F64_6F63u32];
+        }
+        // The event manager does not keep its handler alive.
+        std::mem::forget(handler);
+    }
+
+    pub fn wake_with(ctx: &eframe::egui::Context) {
+        let _ = WAKE.set(ctx.clone());
+    }
+
+    pub fn take() -> Vec<PathBuf> {
+        FILES.lock().map(|mut f| std::mem::take(&mut *f)).unwrap_or_default()
+    }
+}

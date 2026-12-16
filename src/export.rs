@@ -129,7 +129,11 @@ pub fn drill_template(p: &Project) -> Drawing {
         shape(&mut d, c, s, Ink::Cut, false);
         let (sw, sh) = s.size();
         d.cross(c, sw.max(sh) / 2.0 + 1.5, Ink::Cut);
-        d.text((c.0, c.1 + sh / 2.0 + 2.0), 1.6, &format!("{} {}", it.label, dim(real)));
+        // The name reads the right way up for the panel, just clear of the hole.
+        let turn = Label::panel_turn(it.face);
+        let below = if turn % 180.0 == 90.0 { sw } else { sh } / 2.0 + 2.0;
+        let (sin, cos) = turn.to_radians().sin_cos();
+        d.label((c.0 - below * sin, c.1 + below * cos), turn, 1.6, &format!("{} {}", it.label, dim(real)), false, false);
     }
 
     if p.text.show && p.text.in_template {

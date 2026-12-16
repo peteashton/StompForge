@@ -4,6 +4,8 @@ mod art;
 mod canvas;
 mod files;
 mod menus;
+#[cfg(target_os = "macos")]
+mod native_menu;
 mod panels;
 mod platform;
 mod print;
@@ -55,6 +57,10 @@ pub struct App {
     quitting: bool,
     show_help: bool,
     show_about: bool,
+    #[cfg(target_os = "macos")]
+    native_menu: Option<native_menu::NativeMenu>,
+    settings_note: Option<String>,
+    about_icon: Option<egui::TextureHandle>,
     recovery: Option<Recovery>,
     undo: Vec<Project>,
     redo: Vec<Project>,
@@ -66,6 +72,9 @@ pub struct App {
 }
 
 pub fn run(file: Option<PathBuf>) -> eframe::Result {
+    // Catch the "open this file" request from Finder as early as possible.
+    #[cfg(target_os = "macos")]
+    platform::opened::listen();
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("StompForge")
         .with_app_id("stompforge")
@@ -81,7 +90,17 @@ pub fn run(file: Option<PathBuf>) -> eframe::Result {
         Box::new(move |cc| {
             theme::install(&cc.egui_ctx);
             platform::quit_through_window();
-            let app = App::new(file);
+            #[cfg(target_os = "macos")]
+            {
+                platform::opened::wake_with(&cc.egui_ctx);
+                platform::opened::listen();
+            }
+            #[allow(unused_mut)]
+            let mut app = App::new(file);
+            #[cfg(target_os = "macos")]
+            {
+                app.native_menu = Some(native_menu::NativeMenu::new(&cc.egui_ctx));
+            }
             app.apply_theme(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
@@ -137,6 +156,10 @@ impl App {
             quitting: false,
             show_help: false,
             show_about: false,
+            #[cfg(target_os = "macos")]
+            native_menu: None,
+            settings_note: None,
+            about_icon: None,
             recovery: files::load_recovery(),
             undo: vec![],
             redo: vec![],
@@ -504,6 +527,15 @@ impl eframe::App for App {
             self.print = None;
             self.new_part = None;
         }
+        // On a Mac the menus are at the top of the screen instead.
+        #[cfg(target_os = "macos")]
+        self.native_menu_frame(ui.ctx());
+        #[cfg(target_os = "macos")]
+        for path in platform::opened::take() {
+            let ctx = ui.ctx().clone();
+            self.unless_unsaved(&ctx, files::After::Load(path));
+        }
+        #[cfg(not(target_os = "macos"))]
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         egui::Panel::left("tools").resizable(false).exact_size(self.toolbox_width()).show(ui, |ui| {

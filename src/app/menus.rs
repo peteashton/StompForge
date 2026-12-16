@@ -170,6 +170,12 @@ impl App {
                                 self.unless_unsaved(ui.ctx(), After::Load(path));
                             }
                         }
+                        ui.separator();
+                        if ui.button("Clear recent files").clicked() {
+                            ui.close();
+                            self.settings.recent.clear();
+                            self.save_settings();
+                        }
                     });
                 });
                 if entry(ui, true, "Save", Some((CMD, Key::S))) {
@@ -399,6 +405,20 @@ impl App {
                 });
                 ui.end_row();
 
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
+                {
+                    ui.label("File type");
+                    ui.vertical(|ui| {
+                        if ui.button("Open .stomp files with StompForge").on_hover_text("For the current user only").clicked() {
+                            self.settings_note = Some(super::platform::register_file_type().unwrap_or_else(|e| format!("Could not do that: {e}")));
+                        }
+                        if let Some(note) = &self.settings_note {
+                            ui.weak(note);
+                        }
+                    });
+                    ui.end_row();
+                }
+
                 ui.label("Toolbox");
                 ui.horizontal(|ui| {
                     changed |= ui.radio_value(&mut self.settings.tool_columns, 1, "One column").changed();
@@ -413,6 +433,51 @@ impl App {
         }
         if changed || theme_changed {
             self.save_settings();
+        }
+    }
+
+    fn about_window(&mut self, ctx: &egui::Context) {
+        let icon = self.about_icon.get_or_insert_with(|| {
+            let px = 256;
+            let rgba = stompforge::raster::square_rgba(include_str!("../../assets/icon/stompforge.svg"), px).unwrap_or_default();
+            let image = egui::ColorImage::from_rgba_unmultiplied([px as usize; 2], &rgba);
+            ctx.load_texture("about icon", image, egui::TextureOptions::LINEAR)
+        });
+        let icon = icon.clone();
+        let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
+        egui::Window::new("About StompForge")
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .fixed_size([360.0, 0.0])
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing.y = 9.0;
+                ui.vertical_centered(|ui| {
+                    ui.add_space(8.0);
+                    ui.add(egui::Image::new(&icon).fit_to_exact_size(egui::vec2(112.0, 112.0)));
+                    ui.add_space(2.0);
+                    ui.heading("StompForge");
+                    ui.label(format!("Version {}  ·  {}", env!("CARGO_PKG_VERSION"), env!("STOMPFORGE_BUILD_DATE")));
+                    ui.add_space(6.0);
+                    ui.label("Enclosure-first layout for guitar pedals.");
+                    ui.add_space(4.0);
+                    ui.label("Designed by Peter Ashton; implemented by Claude.");
+                    ui.hyperlink_to("hackingandmaking.com", "https://hackingandmaking.com");
+                    ui.hyperlink_to("YouTube: @hackingandmaking", "https://youtube.com/@hackingandmaking");
+                    ui.hyperlink_to("GitHub Repository", "https://github.com/peteashton/StompForge");
+                    ui.add_space(4.0);
+                    ui.label(egui::RichText::new("Copyright © 2026 Peter Ashton").weak());
+                    ui.label(egui::RichText::new("Free software under the GNU General Public License, version 3, with no warranty. The Inter font is under the SIL Open Font License.").weak().small());
+                    ui.add_space(6.0);
+                    if ui.button("  Close  ").clicked() {
+                        close = true;
+                    }
+                    ui.add_space(4.0);
+                });
+            });
+        if close {
+            self.show_about = false;
         }
     }
 
@@ -439,12 +504,8 @@ impl App {
                 }
             });
         });
-        egui::Window::new("About StompForge").open(&mut self.show_about).collapsible(false).resizable(false).show(ctx, |ui| {
-            ui.heading(format!("StompForge {}", env!("CARGO_PKG_VERSION")));
-            ui.label("Pedal enclosure and PCB layout.");
-            ui.label("Free software under the GNU General Public License, version 3,");
-            ui.label("with no warranty. The Inter font is under the SIL Open Font License.");
-            ui.hyperlink_to("Source code", "https://github.com/peteashton/StompForge");
-        });
+        if self.show_about {
+            self.about_window(ctx);
+        }
     }
 }

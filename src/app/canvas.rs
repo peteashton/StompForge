@@ -666,8 +666,16 @@ impl App {
             if chosen {
                 painter.rect_stroke(map.area(body, size.0, size.1).expand(4.0), 3.0, Stroke::new(1.0, accent), StrokeKind::Middle);
             }
-            let h = size.1 as f32 * map.scale;
-            painter.text(map.scr(body) + Vec2::new(0.0, h / 2.0 - 2.0), Align2::CENTER_BOTTOM, &it.label, FontId::proportional(12.0), ink);
+            // The name sits inside the bottom edge of the part, turned to read the
+            // right way up on the panel it is on.
+            let turn = Label::panel_turn(it.face).to_radians();
+            let (sin, cos) = (turn.sin() as f32, turn.cos() as f32);
+            let spin = |v: Vec2| Vec2::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
+            let half = if Label::panel_turn(it.face) % 180.0 == 90.0 { size.0 } else { size.1 } as f32 * map.scale / 2.0;
+            let galley = painter.layout_no_wrap(it.label.clone(), FontId::proportional(12.0), ink);
+            let anchor = map.scr(body) + spin(Vec2::new(0.0, half - 2.0));
+            let corner = anchor + spin(Vec2::new(-galley.size().x / 2.0, -galley.size().y));
+            painter.add(egui::epaint::TextShape::new(corner, galley, ink).with_angle(turn as f32));
         }
 
         // Text: drawn with the same line font the exports use.

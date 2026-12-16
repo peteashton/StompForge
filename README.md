@@ -116,6 +116,13 @@ StompForge is free software under the GNU General Public License, version 3
 - Artwork can be turned a quarter at a time (Properties panel, or its right-click menu).
 - **Trim to content** (Artwork section, or its right-click menu) shrinks the artwork's box to what is actually drawn in it, keeping its scale and place; **Untrim** puts the whole drawing back. Strokes are included, so very faint or white objects still count. Convert any text in the SVG to outlines in your drawing app first, because live text is drawn with whatever fonts the computer has installed and can differ between machines.
 
+## Files and menus (0.9)
+
+- Control labels on the drill template (and on screen) turn with the panel they sit on, so they read the right way up once the template is stuck on the box.
+- On a Mac the menus are in the menu bar at the top of the screen. Windows and Linux keep them in the window.
+- `.stomp` files: macOS declares the file type in the app bundle (so Finder opens them with StompForge). On Windows and Linux use **File > Settings > File type** to make `.stomp` files open with this copy of the program.
+- The About box shows the version and build date; File > Open recent has a "Clear recent files" entry.
+
 ## Making a release
 
 Pushing a tag such as `v0.9.0` (after raising `version` in `Cargo.toml` to match) runs the *release* workflow. It builds a Linux AppImage and tar.gz, a Windows zip and a macOS disk image (Intel and Apple silicon in one app), and puts them in a **draft** release with checksums. Open the draft on GitHub, check it, and press Publish. The workflow can also be run by hand from the Actions tab; that builds the files (kept for a few days under the run) but makes no release.
