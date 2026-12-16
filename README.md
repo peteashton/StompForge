@@ -115,3 +115,26 @@ StompForge is free software under the GNU General Public License, version 3
 - LEDs are no longer soldered to the board by default.
 - Artwork can be turned a quarter at a time (Properties panel, or its right-click menu).
 - **Trim to content** (Artwork section, or its right-click menu) shrinks the artwork's box to what is actually drawn in it, keeping its scale and place; **Untrim** puts the whole drawing back. Strokes are included, so very faint or white objects still count. Convert any text in the SVG to outlines in your drawing app first, because live text is drawn with whatever fonts the computer has installed and can differ between machines.
+
+## Making a release
+
+Pushing a tag such as `v0.9.0` (after raising `version` in `Cargo.toml` to match) runs the *release* workflow. It builds a Linux AppImage and tar.gz, a Windows zip and a macOS disk image (Intel and Apple silicon in one app), and puts them in a **draft** release with checksums. Open the draft on GitHub, check it, and press Publish. The workflow can also be run by hand from the Actions tab; that builds the files (kept for a few days under the run) but makes no release.
+
+```
+git tag v0.9.0
+git push origin v0.9.0
+```
+
+### Signing and notarising the Mac app
+
+Add these five repository secrets (Settings > Secrets and variables > Actions > New repository secret). Without them the Mac build still works but is not signed, and macOS will warn users.
+
+| Secret | What it is |
+| --- | --- |
+| `MACOS_CERTIFICATE` | Your *Developer ID Application* certificate and its private key, exported as a .p12 file and then converted to base64 text |
+| `MACOS_CERTIFICATE_PASSWORD` | The password you chose when exporting the .p12 file |
+| `APPLE_ID` | The email address of your Apple Developer account |
+| `APPLE_APP_PASSWORD` | An app-specific password made at appleid.apple.com (not your normal password) |
+| `APPLE_TEAM_ID` | The 10-character team ID shown at developer.apple.com under Membership details |
+
+The bundle identifier is set by `BUNDLE_ID` at the top of `.github/workflows/release.yml`.
