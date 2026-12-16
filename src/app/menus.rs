@@ -152,6 +152,7 @@ impl App {
         }
     }
 
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn menu_bar(&mut self, ui: &mut Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {

@@ -59,6 +59,7 @@ pub struct App {
     show_about: bool,
     #[cfg(target_os = "macos")]
     native_menu: Option<native_menu::NativeMenu>,
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     settings_note: Option<String>,
     about_icon: Option<egui::TextureHandle>,
     recovery: Option<Recovery>,

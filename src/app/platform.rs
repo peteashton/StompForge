@@ -116,6 +116,7 @@ pub fn register_file_type() -> Result<String, String> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[allow(dead_code)]
 pub fn register_file_type() -> Result<String, String> {
     Err("Not needed on this system".into())
 }
