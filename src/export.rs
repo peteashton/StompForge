@@ -128,7 +128,9 @@ pub fn drill_template(p: &Project) -> Drawing {
         let s = sheet_shape(it.face, real);
         shape(&mut d, c, s, Ink::Cut, false);
         let (sw, sh) = s.size();
-        d.cross(c, sw.max(sh) / 2.0 + 1.5, Ink::Cut);
+        // The cross spans the hole edge to edge, so the centre is easy to punch.
+        d.line((c.0 - sw / 2.0, c.1), (c.0 + sw / 2.0, c.1), Ink::Cut);
+        d.line((c.0, c.1 - sh / 2.0), (c.0, c.1 + sh / 2.0), Ink::Cut);
         // The name reads the right way up for the panel, just clear of the hole.
         let turn = Label::panel_turn(it.face);
         let below = if turn % 180.0 == 90.0 { sw } else { sh } / 2.0 + 2.0;
