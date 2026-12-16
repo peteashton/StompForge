@@ -1,6 +1,7 @@
 //! Fit checks. Parts are simple boxes and cylinders, so these are a guide,
 //! not a substitute for a 3D model.
 
+use crate::export::{panel_rect, sheet_shape, to_sheet};
 use crate::model::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -14,6 +15,8 @@ pub struct Issue {
     pub severity: Severity,
     pub message: String,
     pub items: Vec<usize>,
+    /// Text labels involved.
+    pub labels: Vec<usize>,
 }
 
 /// Overlap depth of two shapes (positive = overlapping, negative = gap).
@@ -88,7 +91,7 @@ const PCB_THICKNESS: f64 = 1.6;
 pub fn check(p: &Project) -> Vec<Issue> {
     let e = &p.enclosure;
     let mut out = Vec::new();
-    let mut add = |severity, message: String, items: Vec<usize>| out.push(Issue { severity, message, items });
+    let mut add = |severity, message: String, items: Vec<usize>| out.push(Issue { severity, message, items, labels: vec![] });
     use Severity::*;
     let (ix, iy) = e.inner_half();
     let eps = 0.01;
@@ -204,6 +207,28 @@ pub fn check(p: &Project) -> Vec<Issue> {
                 };
                 if volume(e, it).hits(&slab) {
                     add(Warning, format!("{}: passes through the PCB (cut-out needed)", it.label), vec![i]);
+                }
+            }
+        }
+    }
+    if p.text.show {
+        for (n, t) in p.labels.iter().enumerate() {
+            let name = format!("Text \"{}\"", t.text);
+            let c = to_sheet(e, t.face, t.u, t.v);
+            let (w, h) = t.sheet_extent();
+            let boxed = Shape::Rect { w, h };
+            let (pc, pw, ph) = panel_rect(e, t.face);
+            if (c.0 - pc.0).abs() + w / 2.0 > pw / 2.0 + eps || (c.1 - pc.1).abs() + h / 2.0 > ph / 2.0 + eps {
+                out.push(Issue { severity: Warning, message: format!("{name} sticks out past the edge of its panel"), items: vec![], labels: vec![n] });
+            }
+            for (i, it) in p.items.iter().enumerate().filter(|(_, it)| it.face == t.face) {
+                let at = to_sheet(e, it.face, it.u, it.v);
+                let hole = sheet_shape(it.face, it.hole().grown(p.hole_allowance));
+                let knob = it.part.knob.map(|d| Shape::Circle { d });
+                if overlap(boxed, c, hole, at) > eps {
+                    out.push(Issue { severity: Warning, message: format!("{name} runs into the hole for {}", it.label), items: vec![i], labels: vec![n] });
+                } else if knob.is_some_and(|k| overlap(boxed, c, k, at) > eps) {
+                    out.push(Issue { severity: Warning, message: format!("{name} is under the knob of {}", it.label), items: vec![i], labels: vec![n] });
                 }
             }
         }

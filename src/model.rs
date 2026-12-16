@@ -223,8 +223,8 @@ pub fn parts() -> Vec<Part> {
         part("Rotary switch RS26", "SW", 10.0, C { d: 26.0 }, 18.0, Some(19.0), true),
         part("Toggle mini SPDT", "SW", 6.2, R { w: 8.0, h: 13.2 }, 16.0, None, true),
         part("Toggle mini DPDT", "SW", 6.2, R { w: 12.0, h: 13.2 }, 16.0, None, true),
-        part("LED 3mm (bare)", "D", 3.2, C { d: 4.0 }, 6.0, None, true),
-        part("LED 5mm (bare)", "D", 5.2, C { d: 6.0 }, 9.0, None, true),
+        part("LED 3mm (bare)", "D", 3.2, C { d: 4.0 }, 6.0, None, false),
+        part("LED 5mm (bare)", "D", 5.2, C { d: 6.0 }, 9.0, None, false),
         part("LED 5mm bezel", "D", 8.0, C { d: 10.0 }, 12.0, None, false),
         part("Footswitch 3PDT", "FS", 12.2, R { w: 17.5, h: 19.5 }, 24.0, Some(16.0), false),
         part("Footswitch SPST soft", "FS", 12.2, C { d: 14.0 }, 20.0, Some(14.0), false),
@@ -281,6 +281,73 @@ impl Item {
     }
 }
 
+/// A single line of text on the box, such as a control's name. It is drawn in
+/// capitals with a built-in line font, so every export matches the screen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Label {
+    pub text: String,
+    pub face: Face,
+    /// Centre, in the panel's own coordinates (as for parts).
+    pub u: f64,
+    pub v: f64,
+    /// Height of the capital letters.
+    pub size: f64,
+    #[serde(default)]
+    pub bold: bool,
+    #[serde(default)]
+    pub italic: bool,
+    /// Clockwise degrees, added to the way up of the panel it is on.
+    #[serde(default)]
+    pub rotation: f64,
+}
+
+impl Label {
+    pub fn new(text: &str, face: Face, u: f64, v: f64, size: f64) -> Label {
+        Label { text: text.into(), face, u, v, size, bold: false, italic: false, rotation: 0.0 }
+    }
+    /// The way up of each panel on the unfolded sheet: the top is upside down
+    /// and the sides are turned to read along the box.
+    pub fn panel_turn(face: Face) -> f64 {
+        match face {
+            Face::Front | Face::Bottom => 0.0,
+            Face::Top => 180.0,
+            Face::Left => 90.0,
+            Face::Right => 270.0,
+        }
+    }
+    /// Clockwise degrees on the sheet.
+    pub fn sheet_turn(&self) -> f64 {
+        (Self::panel_turn(self.face) + self.rotation).rem_euclid(360.0)
+    }
+    /// Width and height of the text before it is turned.
+    pub fn size_mm(&self) -> (f64, f64) {
+        crate::draw::text_size(&self.text, self.size)
+    }
+    /// Width and height of the box around it on the sheet, turned.
+    pub fn sheet_extent(&self) -> (f64, f64) {
+        let (w, h) = self.size_mm();
+        let (s, c) = self.sheet_turn().to_radians().sin_cos();
+        (w * c.abs() + h * s.abs(), w * s.abs() + h * c.abs())
+    }
+}
+
+/// Settings that apply to all the text.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TextOptions {
+    /// Show the text on the layout (and check it).
+    pub show: bool,
+    /// Print the text on the drill template.
+    pub in_template: bool,
+    /// Letter height for new text.
+    pub size: f64,
+}
+
+impl Default for TextOptions {
+    fn default() -> Self {
+        TextOptions { show: true, in_template: true, size: 4.0 }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pcb {
     pub width: f64,
@@ -331,6 +398,10 @@ pub struct Project {
     pub mirror_pcb: bool,
     #[serde(default)]
     pub artwork: Option<Artwork>,
+    #[serde(default)]
+    pub labels: Vec<Label>,
+    #[serde(default)]
+    pub text: TextOptions,
 }
 
 impl Default for Project {
@@ -343,6 +414,8 @@ impl Default for Project {
             hole_allowance: 0.0,
             mirror_pcb: false,
             artwork: None,
+            labels: vec![],
+            text: TextOptions::default(),
         }
     }
 }

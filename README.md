@@ -1,4 +1,4 @@
-# StompForge (version 0.7)
+# StompForge (version 0.8)
 
 Lay out a pedal enclosure first, then get the drill template and the PCB
 placement guide from the same layout.
@@ -105,3 +105,11 @@ StompForge is free software under the GNU General Public License, version 3
 - The toolbox has an artwork button (SVG import). The Artwork section of the Properties panel appears only once artwork is loaded.
 - The enclosure tool opens a pop-up beside the toolbox that closes when you click anywhere else.
 - The right-hand panel has a Properties part and a Fit checks part, separated by a divider you can drag.
+
+## Text and turning the box (0.8)
+
+- The toolbox has a text tool (below the artwork button). Click it, then click on the box to place a line of text. Edit it in the Text section of the Properties panel, which lists every piece of text with its own size, bold, italic and rotation, and has options for all of it (show, print on the drill template, size for new text).
+- Text turns to suit its panel: upright on the face and bottom, upside down on the top, turned a quarter clockwise on the left and a quarter anticlockwise on the right. The rotation you set is added to that, so it follows the text when you drag it to another panel. Drag a corner to change the size.
+- Text is drawn in capitals with a built-in line font, so the screen, the template and the CAD files agree. The fit checks warn if text runs into a hole or knob or over the edge of its panel.
+- Arrange > Rotate enclosure and controls turns the box a quarter clockwise with its parts, text and PCB outline, so they all keep their places (the top panel becomes the right, and so on). Artwork moves with the box but keeps its own orientation.
+- LEDs are no longer soldered to the board by default.

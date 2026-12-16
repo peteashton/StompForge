@@ -100,6 +100,15 @@ impl Drawing {
         }
     }
 
+    /// A label: its strokes turned `turn` degrees clockwise about `c`.
+    pub fn label(&mut self, c: (f64, f64), turn: f64, h: f64, s: &str, bold: bool, italic: bool) {
+        for (a, b) in text_strokes(s, h, bold, italic) {
+            let (sin, cos) = turn.to_radians().sin_cos();
+            let at = |p: (f64, f64)| (c.0 + p.0 * cos - p.1 * sin, c.1 + p.0 * sin + p.1 * cos);
+            self.line(at(a), at(b), Ink::Text);
+        }
+    }
+
     pub fn to_svg(&self) -> String {
         let ((ox, oy), (w, h)) = (self.origin, self.size);
         let mut s = format!(
@@ -274,6 +283,43 @@ pub fn pdf(pages: &[(&Drawing, (f64, f64))]) -> Vec<u8> {
 }
 
 /// Strokes on a 4 (wide) by 6 (tall) grid: each word is a polyline of x,y digits.
+/// Width and height of a line of text with capitals `h` high.
+pub fn text_size(s: &str, h: f64) -> (f64, f64) {
+    let n = s.chars().count().max(1) as f64;
+    ((n * 5.5 - 1.5) * h / 6.0, h)
+}
+
+/// The strokes of a line of text centred on the origin, x right and y down.
+/// Italic leans the letters; bold draws each stroke twice, a little apart.
+pub fn text_strokes(s: &str, h: f64, bold: bool, italic: bool) -> Vec<((f64, f64), (f64, f64))> {
+    let unit = h / 6.0;
+    let (w, _) = text_size(s, h);
+    let mut out = vec![];
+    let mut x = -w / 2.0;
+    for c in s.chars() {
+        for stroke in glyph(c.to_ascii_uppercase()).split_whitespace() {
+            let pts: Vec<(f64, f64)> = stroke
+                .as_bytes()
+                .chunks(2)
+                .map(|p| {
+                    let (gx, gy) = ((p[0] - b'0') as f64, (p[1] - b'0') as f64);
+                    let lean = if italic { (6.0 - gy) * 0.22 } else { 0.0 };
+                    (x + (gx + lean) * unit, (gy - 3.0) * unit)
+                })
+                .collect();
+            for p in pts.windows(2) {
+                out.push((p[0], p[1]));
+                if bold {
+                    let k = h * 0.07;
+                    out.push(((p[0].0 + k, p[0].1), (p[1].0 + k, p[1].1)));
+                }
+            }
+        }
+        x += 5.5 * unit;
+    }
+    out
+}
+
 fn glyph(c: char) -> &'static str {
     match c {
         'A' => "0602204246 0444",

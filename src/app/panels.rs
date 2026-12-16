@@ -130,8 +130,11 @@ impl App {
         let e = self.project.enclosure.clone();
         let shape = if e.width > e.length { "landscape" } else { "portrait" };
         ui.horizontal(|ui| {
-            if ui.button("Rotate").on_hover_text("Swap between portrait and landscape").clicked() {
+            if ui.button("Rotate").on_hover_text("Swap between portrait and landscape; the controls stay on their panels").clicked() {
                 self.rotate_enclosure();
+            }
+            if ui.button("Rotate with controls").on_hover_text("Turn the box a quarter clockwise with everything on it, so all the parts keep their places").clicked() {
+                self.rotate_with_contents();
             }
             ui.weak(shape);
         });
@@ -300,6 +303,93 @@ impl App {
         );
     }
 
+    fn text_panel(&mut self, ui: &mut Ui) {
+        ui.checkbox(&mut self.project.text.show, "Show text on the layout").on_hover_text("Also switches the fit checks for text off");
+        ui.checkbox(&mut self.project.text.in_template, "Print on the drill template");
+        egui::Grid::new("text options").show(ui, |ui| {
+            num(ui, "Size of new text", &mut self.project.text.size, 1.5..=60.0);
+            ui.label("Font");
+            ui.weak("Line font, capitals").on_hover_text("One built-in font, so the screen, the template and the CAD files all match");
+            ui.end_row();
+        });
+        ui.add_space(4.0);
+        let depth = (self.project.enclosure.depth / 2.0).round();
+        let focus_now = std::mem::take(&mut self.focus_text);
+        let mut pick = None;
+        let (mut copy, mut remove) = (false, false);
+        for n in 0..self.project.labels.len() {
+            let open = self.sel_label == Some(n);
+            let shown = self.project.labels[n].text.clone();
+            let title = if shown.trim().is_empty() { "(empty)".to_string() } else { shown };
+            let title = egui::RichText::new(format!("{title}  ·  {:?}", self.project.labels[n].face));
+            let focus = focus_now && open;
+            let r = egui::CollapsingHeader::new(if open { title.strong() } else { title }).id_salt(("label", n)).open(Some(open)).show(ui, |ui| {
+                let t = &mut self.project.labels[n];
+                egui::Grid::new(("label grid", n)).show(ui, |ui| {
+                    ui.label("Text");
+                    let edit = ui.add(egui::TextEdit::singleline(&mut t.text).desired_width(120.0));
+                    if focus {
+                        edit.request_focus();
+                    }
+                    ui.end_row();
+                    ui.label("Panel");
+                    let before = t.face;
+                    egui::ComboBox::from_id_salt(("label face", n)).selected_text(format!("{:?}", t.face)).show_ui(ui, |ui| {
+                        for f in Face::ALL {
+                            ui.selectable_value(&mut t.face, f, format!("{f:?}"));
+                        }
+                    });
+                    if t.face != before {
+                        t.u = 0.0;
+                        t.v = if t.face == Face::Front { 0.0 } else { depth };
+                    }
+                    ui.end_row();
+                    let (a, b) = match t.face {
+                        Face::Front => ("x from centre", "y from centre"),
+                        Face::Top | Face::Bottom => ("x from centre", "down from face"),
+                        _ => ("y from centre", "down from face"),
+                    };
+                    num(ui, a, &mut t.u, -250.0..=250.0);
+                    num(ui, b, &mut t.v, -250.0..=250.0);
+                    ui.label("Size");
+                    spin(ui, &mut t.size, 0.5, 1.5..=60.0, " mm");
+                    ui.end_row();
+                    ui.label("Style");
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut t.bold, "Bold");
+                        ui.checkbox(&mut t.italic, "Italic");
+                    });
+                    ui.end_row();
+                    ui.label("Rotation");
+                    ui.horizontal(|ui| {
+                        spin(ui, &mut t.rotation, 15.0, -360.0..=360.0, "°");
+                        if ui.small_button("+90°").on_hover_text("Relative to the usual way up for the panel").clicked() {
+                            t.rotation = (t.rotation + 90.0).rem_euclid(360.0);
+                        }
+                    });
+                    ui.end_row();
+                });
+                ui.horizontal(|ui| {
+                    copy = ui.button("Duplicate").clicked();
+                    remove = ui.button("Delete").clicked();
+                });
+            });
+            if r.header_response.clicked() {
+                pick = Some(if open { None } else { Some(n) });
+            }
+        }
+        if let Some(p) = pick {
+            self.clear_selection();
+            self.sel_label = p;
+        }
+        if copy {
+            self.duplicate_label();
+        }
+        if remove {
+            self.delete_selected();
+        }
+    }
+
     fn artwork_panel(&mut self, ui: &mut Ui) {
         let Some(a) = &mut self.project.artwork else { return };
         ui.label(&a.name);
@@ -357,6 +447,9 @@ impl App {
         if self.project.artwork.is_some() {
             section(ui, "Artwork", true, |ui| self.artwork_panel(ui));
         }
+        if !self.project.labels.is_empty() {
+            section(ui, "Text", true, |ui| self.text_panel(ui));
+        }
     }
 
     pub fn fit_checks(&mut self, ui: &mut Ui, issues: &[Issue]) {
@@ -371,6 +464,9 @@ impl App {
                 if ui.add(egui::Label::new(text).wrap().sense(Sense::click())).clicked() {
                     self.clear_selection();
                     self.selected = issue.items.clone();
+                    if let Some(&n) = issue.labels.first() {
+                        self.sel_label = Some(n);
+                    }
                 }
                 ui.add_space(7.0);
             }

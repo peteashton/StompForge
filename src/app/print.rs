@@ -112,6 +112,7 @@ impl App {
     pub fn open_print(&mut self) {
         let (printers, printer) = printers();
         self.armed = None;
+        self.armed_text = false;
         self.print = Some(PrintDialog { printers, printer, copies: 1, ..Default::default() });
     }
 

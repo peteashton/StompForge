@@ -251,3 +251,47 @@ pub fn rotate_enclosure(p: &mut Project, grid: f64) {
         (a.x, a.y) = (scale(a.x, kx), scale(a.y, ky));
     }
 }
+
+/// Turn the whole box a quarter clockwise, with everything on it, so that all
+/// the parts, text and the PCB keep their places relative to the box. Each
+/// panel moves round to the next: the top becomes the right, the right the
+/// bottom, and so on.
+pub fn rotate_with_contents(p: &mut Project) {
+    let old = p.enclosure.clone();
+    let new = old.rotated();
+    let side = |f: Face| u8::from(matches!(f, Face::Left | Face::Right));
+    let next = |f: Face| match f {
+        Face::Front => Face::Front,
+        Face::Top => Face::Right,
+        Face::Right => Face::Bottom,
+        Face::Bottom => Face::Left,
+        Face::Left => Face::Top,
+    };
+    let carry = |face: Face, u: f64, v: f64| {
+        let (x, y) = to_sheet(&old, face, u, v);
+        let to = next(face);
+        let (u, v) = from_sheet(&new, to, -y, x);
+        (to, u, v)
+    };
+    for it in &mut p.items {
+        let to;
+        (to, it.u, it.v) = carry(it.face, it.u, it.v);
+        it.turns = ((it.turns + side(it.face) + 1 + 4 - side(to)) % 4) as u8;
+        it.face = to;
+    }
+    for t in &mut p.labels {
+        let was = t.face;
+        (t.face, t.u, t.v) = carry(t.face, t.u, t.v);
+        // Everything but the front keeps its place on the way round.
+        if was == Face::Front {
+            t.rotation = (t.rotation + 90.0).rem_euclid(360.0);
+        }
+    }
+    p.enclosure = new;
+    if let Some(b) = &mut p.pcb {
+        *b = Pcb { width: b.length, length: b.width, x: -b.y, y: b.x };
+    }
+    if let Some(a) = &mut p.artwork {
+        (a.x, a.y) = (-a.y, a.x);
+    }
+}

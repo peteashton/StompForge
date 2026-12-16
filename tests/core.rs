@@ -321,3 +321,72 @@ fn big_templates_tile_onto_a4_with_matching_crosses() {
         std::fs::write(out, pdf).unwrap();
     }
 }
+
+#[test]
+fn rotating_with_contents_keeps_everything_in_place_and_comes_back() {
+    use stompforge::arrange::rotate_with_contents;
+    let mut p = Project::example();
+    p.labels.push(Label::new("Gain", Face::Front, 10.0, -30.0, 4.0));
+    p.labels.push(Label::new("In", Face::Right, 5.0, 8.0, 3.0));
+    let start = p.clone();
+    rotate_with_contents(&mut p);
+    // The jack that was on the right is now at the bottom, and the box is landscape.
+    let jack = p.items.iter().find(|i| i.label == "J1").unwrap();
+    assert_eq!(jack.face, Face::Bottom);
+    assert!(p.enclosure.width > p.enclosure.length);
+    assert!(p.items.iter().any(|i| i.face == Face::Left && i.label == "DC1") == false);
+    assert_eq!(p.labels[1].face, Face::Bottom);
+    // The text on the face turned with it.
+    assert_eq!(p.labels[0].rotation, 90.0);
+    // The fit checks do not change just because the box was turned.
+    assert_eq!(check(&p).len(), check(&start).len());
+    for _ in 0..3 {
+        rotate_with_contents(&mut p);
+    }
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    for (a, b) in p.items.iter().zip(&start.items) {
+        assert!(a.face == b.face && close(a.u, b.u) && close(a.v, b.v) && a.turns == b.turns, "{}", a.label);
+    }
+    assert!(p.labels.iter().zip(&start.labels).all(|(a, b)| a.face == b.face && close(a.u, b.u) && close(a.v, b.v) && close(a.rotation, b.rotation)));
+    assert_eq!(p.enclosure, start.enclosure);
+}
+
+#[test]
+fn text_turns_with_its_panel_and_is_checked() {
+    assert_eq!(Label::new("A", Face::Top, 0.0, 5.0, 4.0).sheet_turn(), 180.0);
+    assert_eq!(Label::new("A", Face::Left, 0.0, 5.0, 4.0).sheet_turn(), 90.0);
+    assert_eq!(Label::new("A", Face::Right, 0.0, 5.0, 4.0).sheet_turn(), 270.0);
+    let mut t = Label::new("A", Face::Right, 0.0, 5.0, 4.0);
+    t.rotation = 90.0;
+    assert_eq!(t.sheet_turn(), 0.0);
+    // A turned label's box is taller than it is wide.
+    let long = Label::new("LONG TEXT", Face::Left, 0.0, 5.0, 4.0);
+    let (w, h) = long.sheet_extent();
+    assert!(h > w);
+    let mut p = Project::example();
+    let before = check(&p).len();
+    // On top of the first pot's hole.
+    let pot = p.items[0].clone();
+    p.labels.push(Label::new("Gain", Face::Front, pot.u, pot.v, 4.0));
+    assert!(check(&p).iter().any(|i| i.message.contains("RV1") && !i.labels.is_empty()));
+    p.text.show = false;
+    assert_eq!(check(&p).len(), before);
+    p.text.show = true;
+    p.labels[0].u = 500.0;
+    assert!(check(&p).iter().any(|i| i.message.contains("past the edge")));
+}
+
+#[test]
+fn text_appears_on_the_drill_template_when_asked() {
+    use stompforge::export::drill_template;
+    let mut p = Project::example();
+    let plain = drill_template(&p).prims.len();
+    p.labels.push(Label::new("Drive", Face::Front, 0.0, 12.0, 4.0));
+    let with = drill_template(&p).prims.len();
+    assert!(with > plain);
+    p.text.in_template = false;
+    assert_eq!(drill_template(&p).prims.len(), plain);
+    // Old project files have no text in them.
+    let json = serde_json::to_string(&Project::example()).unwrap().replace(",\"labels\":[]", "");
+    assert!(serde_json::from_str::<Project>(&json).is_ok());
+}

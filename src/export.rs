@@ -27,6 +27,18 @@ pub fn from_sheet(e: &Enclosure, face: Face, x: f64, y: f64) -> (f64, f64) {
     }
 }
 
+/// Centre and size of a panel on the unfolded sheet.
+pub fn panel_rect(e: &Enclosure, face: Face) -> ((f64, f64), f64, f64) {
+    let (w, l, d) = (e.width, e.length, e.depth);
+    match face {
+        Face::Front => ((0.0, 0.0), w, l),
+        Face::Top => ((0.0, -l / 2.0 - d / 2.0), w, d),
+        Face::Bottom => ((0.0, l / 2.0 + d / 2.0), w, d),
+        Face::Left => ((-w / 2.0 - d / 2.0, 0.0), d, l),
+        Face::Right => ((w / 2.0 + d / 2.0, 0.0), d, l),
+    }
+}
+
 /// A shape's size as drawn on the sheet (side panels turn a quarter).
 pub fn sheet_shape(face: Face, s: Shape) -> Shape {
     match face {
@@ -118,6 +130,13 @@ pub fn drill_template(p: &Project) -> Drawing {
         let (sw, sh) = s.size();
         d.cross(c, sw.max(sh) / 2.0 + 1.5, Ink::Cut);
         d.text((c.0, c.1 + sh / 2.0 + 2.0), 1.6, &format!("{} {}", it.label, dim(real)));
+    }
+
+    if p.text.show && p.text.in_template {
+        for t in &p.labels {
+            let c = to_sheet(e, t.face, t.u, t.v);
+            d.label(c, t.sheet_turn(), t.size, &t.text, t.bold, t.italic);
+        }
     }
 
     // Centre of the title, top of the title, and the scale bar's position.

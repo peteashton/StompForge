@@ -47,6 +47,10 @@ enum Drag {
     Art { grab: (f64, f64) },
     /// Resizing keeps the opposite corner still.
     ArtHandle { corner: (i8, i8), fixed: (f64, f64) },
+    /// A line of text, carried by its centre.
+    Label { grab: (f64, f64) },
+    /// Resizing text from a corner scales it about its centre.
+    LabelHandle { start: Label },
     Band { from: Pos2 },
 }
 
@@ -55,6 +59,7 @@ enum Menu {
     Part,
     Pcb,
     Art,
+    Label,
     Empty(Option<(Face, f64, f64)>),
 }
 
@@ -114,6 +119,47 @@ fn rect_of_pcb(map: Map, b: Pcb) -> Rect {
 
 fn rect_of_art(map: Map, a: &Artwork) -> Rect {
     map.area((a.x, a.y), a.width, a.height())
+}
+
+/// Space left around text when picking it or drawing its box.
+const TEXT_PAD: f64 = 0.8;
+
+fn turn(p: (f64, f64), degrees: f64) -> (f64, f64) {
+    let (s, c) = degrees.to_radians().sin_cos();
+    (p.0 * c - p.1 * s, p.0 * s + p.1 * c)
+}
+
+fn label_centre(p: &Project, t: &Label) -> (f64, f64) {
+    to_sheet(&p.enclosure, t.face, t.u, t.v)
+}
+
+/// A corner of the text's box, on the sheet.
+fn label_corner(p: &Project, t: &Label, h: (i8, i8)) -> (f64, f64) {
+    let (w, hh) = t.size_mm();
+    let c = label_centre(p, t);
+    let o = turn((h.0 as f64 * (w / 2.0 + TEXT_PAD), h.1 as f64 * (hh / 2.0 + TEXT_PAD)), t.sheet_turn());
+    (c.0 + o.0, c.1 + o.1)
+}
+
+/// A sheet point in the text's own (unturned) frame, from its centre.
+fn label_local(p: &Project, t: &Label, m: (f64, f64)) -> (f64, f64) {
+    let c = label_centre(p, t);
+    turn((m.0 - c.0, m.1 - c.1), -t.sheet_turn())
+}
+
+fn label_at(p: &Project, m: (f64, f64)) -> Option<usize> {
+    if !p.text.show {
+        return None;
+    }
+    p.labels.iter().enumerate().rev().find_map(|(i, t)| {
+        let (w, h) = t.size_mm();
+        let (x, y) = label_local(p, t, m);
+        (x.abs() <= w / 2.0 + TEXT_PAD && y.abs() <= h / 2.0 + TEXT_PAD).then_some(i)
+    })
+}
+
+fn label_handle_at(map: Map, p: &Project, t: &Label, at: Pos2) -> Option<(i8, i8)> {
+    [(-1, -1), (1, -1), (1, 1), (-1, 1)].into_iter().find(|&h| map.scr(label_corner(p, t, h)).distance(at) <= SNAP_PX + 1.0)
 }
 
 fn handle_pos(r: Rect, h: (i8, i8)) -> Pos2 {
@@ -177,6 +223,12 @@ impl App {
                 return;
             }
         }
+        if let Some(t) = self.sel_label.and_then(|i| self.project.labels.get(i)).filter(|_| self.project.text.show) {
+            if label_handle_at(map, &self.project, t, at).is_some() {
+                self.view.drag = Some(Drag::LabelHandle { start: t.clone() });
+                return;
+            }
+        }
         if let Some(i) = part_at(&self.project, m) {
             if add && !self.selected.contains(&i) {
                 self.toggle_part(i);
@@ -193,6 +245,12 @@ impl App {
                 .collect();
             let c = sheet_pos(&self.project, i);
             self.view.drag = Some(Drag::Parts { lead: i, grab: (c.0 - m.0, c.1 - m.1), start });
+            return;
+        }
+        if let Some(i) = label_at(&self.project, m) {
+            let c = label_centre(&self.project, &self.project.labels[i]);
+            self.select_label(i);
+            self.view.drag = Some(Drag::Label { grab: (c.0 - m.0, c.1 - m.1) });
             return;
         }
         if let Some(b) = self.project.pcb {
@@ -282,6 +340,28 @@ impl App {
                     a.y = fixed.1 + hy * a.height() / 2.0;
                 }
             }
+            Drag::Label { grab } => {
+                if let Some(i) = self.sel_label.filter(|&i| i < self.project.labels.len()) {
+                    let centre = (m.0 + grab.0, m.1 + grab.1);
+                    let face = panel_at(&self.project.enclosure, centre.0, centre.1).map_or(self.project.labels[i].face, |p| p.0);
+                    self.view.face = face;
+                    let (x, y, hits) = self.snapped(centre, face, &[], map, alt);
+                    let (u, v) = from_sheet(&self.project.enclosure, face, x, y);
+                    // The text then turns to suit the panel it has landed on.
+                    let t = &mut self.project.labels[i];
+                    (t.face, t.u, t.v) = (face, u, v);
+                    self.view.guides = hits;
+                }
+            }
+            Drag::LabelHandle { start } => {
+                if let Some(i) = self.sel_label.filter(|&i| i < self.project.labels.len()) {
+                    let (w, h) = start.size_mm();
+                    let (lx, ly) = label_local(&self.project, start, m);
+                    let k = (lx.abs() / (w / 2.0 + TEXT_PAD)).max(ly.abs() / (h / 2.0 + TEXT_PAD));
+                    let size = start.size * k;
+                    self.project.labels[i].size = if alt { size } else { (size * 10.0).round() / 10.0 }.clamp(1.5, 60.0);
+                }
+            }
             Drag::Band { .. } => {}
         }
         self.view.drag = Some(drag);
@@ -312,9 +392,23 @@ impl App {
                 return;
             }
         }
+        if self.armed_text {
+            if let Some((face, u, v, _)) = self.landing(map, m, alt) {
+                let size = self.project.text.size;
+                self.project.labels.push(Label::new("Text", face, u, v, size));
+                self.select_label(self.project.labels.len() - 1);
+                self.focus_text = true;
+                if !add {
+                    self.armed_text = false;
+                }
+                return;
+            }
+        }
         let pcb = self.project.pcb.map(|b| rect_of_pcb(map, b));
         if let Some(i) = part_at(&self.project, m) {
             if add { self.toggle_part(i) } else { self.select_part(i) }
+        } else if let Some(i) = label_at(&self.project, m) {
+            self.select_label(i);
         } else if pcb.is_some_and(|r| on_edge(r, at)) {
             self.clear_selection();
             self.pcb_selected = true;
@@ -332,12 +426,16 @@ impl App {
     fn secondary_click(&mut self, map: Map, at: Pos2) {
         let m = map.mm(at);
         self.armed = None;
+        self.armed_text = false;
         let pcb = self.project.pcb.map(|b| rect_of_pcb(map, b));
         self.view.menu = Some(if let Some(i) = part_at(&self.project, m) {
             if !self.selected.contains(&i) {
                 self.select_part(i);
             }
             Menu::Part
+        } else if let Some(i) = label_at(&self.project, m) {
+            self.select_label(i);
+            Menu::Label
         } else if pcb.is_some_and(|r| on_edge(r, at)) {
             self.clear_selection();
             self.pcb_selected = true;
@@ -383,6 +481,19 @@ impl App {
                 }
             }
             Menu::Art => self.artwork_entries(ui),
+            Menu::Label => {
+                if entry(ui, true, "Duplicate", None) {
+                    self.duplicate_label();
+                }
+                if entry(ui, true, "Delete", None) {
+                    self.delete_selected();
+                }
+                if entry(ui, true, "Reset rotation", None) {
+                    if let Some(t) = self.sel_label.and_then(|i| self.project.labels.get_mut(i)) {
+                        t.rotation = 0.0;
+                    }
+                }
+            }
             Menu::Empty(at) => {
                 if let Some((face, u, v)) = at {
                     let grid = self.settings.grid.max(0.1);
@@ -407,6 +518,9 @@ impl App {
                 ui.menu_button("Artwork", |ui| self.artwork_entries(ui));
                 if entry(ui, true, "Rotate enclosure", None) {
                     self.rotate_enclosure();
+                }
+                if entry(ui, true, "Rotate enclosure and controls", None) {
+                    self.rotate_with_contents();
                 }
                 if entry(ui, true, "Fit to window", None) {
                     self.view.fit();
@@ -556,6 +670,41 @@ impl App {
             painter.text(map.scr(body) + Vec2::new(0.0, h / 2.0 - 2.0), Align2::CENTER_BOTTOM, &it.label, FontId::proportional(12.0), ink);
         }
 
+        // Text: drawn with the same line font the exports use.
+        let text_line = |t: &Label, colour: Color32, width: f32| {
+            let centre = label_centre(&self.project, t);
+            for (a, b) in stompforge::draw::text_strokes(&t.text, t.size, t.bold, t.italic) {
+                let at = |p: (f64, f64)| {
+                    let r = turn(p, t.sheet_turn());
+                    map.scr((centre.0 + r.0, centre.1 + r.1))
+                };
+                painter.line_segment([at(a), at(b)], Stroke::new(width, colour));
+            }
+        };
+        if self.project.text.show {
+            for (n, t) in self.project.labels.iter().enumerate() {
+                let worst = issues.iter().filter(|x| x.labels.contains(&n)).map(|x| x.severity).max();
+                let colour = if self.sel_label == Some(n) { accent } else { worst.map_or(ink, super::colour) };
+                text_line(t, colour, (1.2 + 0.05 * t.size as f32 * map.scale / 4.0).min(3.0));
+                if self.sel_label == Some(n) {
+                    let corners: Vec<Pos2> = [(-1, -1), (1, -1), (1, 1), (-1, 1)].iter().map(|&h| map.scr(label_corner(&self.project, t, h))).collect();
+                    painter.add(egui::Shape::closed_line(corners.clone(), Stroke::new(1.0, accent)));
+                    for p in corners {
+                        painter.rect(Rect::from_center_size(p, Vec2::splat(8.0)), 2.0, Color32::WHITE, Stroke::new(1.5, accent), StrokeKind::Middle);
+                    }
+                }
+            }
+            // The text tool shows what it would place.
+            if let (true, None, Some(pos)) = (self.armed_text, &self.view.drag, resp.hover_pos()) {
+                if let Some((face, u, v, hits)) = self.landing(map, map.mm(pos), alt) {
+                    (guides, guide_face) = (hits, face);
+                    let preview = Label::new("Text", face, u, v, self.project.text.size);
+                    text_line(&preview, accent, 1.5);
+                    self.view.cursor = format!("{face:?}   {u:.1}, {v:.1} mm");
+                }
+            }
+        }
+
         // Handles for resizing.
         let handles = |r: Rect, corners_only: bool| {
             painter.rect_stroke(r, 0.0, Stroke::new(1.0, accent), StrokeKind::Middle);
@@ -630,6 +779,10 @@ impl App {
         if let Some(it) = ghost.and_then(|i| shown.items.get(i)) {
             self.view.cursor = format!("{:?}   {:.1}, {:.1} mm", it.face, it.u + 0.0, it.v + 0.0);
         }
+        if self.armed_text {
+            ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+            return;
+        }
         if let Some(p) = &self.armed {
             let (w, h) = p.body.size();
             let stroke = Stroke::new(1.0, ink);
@@ -647,9 +800,12 @@ impl App {
         }
         let pcb_handle = self.project.pcb.filter(|_| self.pcb_selected).and_then(|b| handle_at(rect_of_pcb(map, b), pos, false));
         let art_handle = self.art_grabbable().filter(|_| self.art_selected).and_then(|a| handle_at(rect_of_art(map, a), pos, true));
-        if let Some(h) = pcb_handle.or(art_handle) {
+        let text_handle = self.sel_label.and_then(|i| self.project.labels.get(i)).and_then(|t| label_handle_at(map, &self.project, t, pos));
+        if text_handle.is_some() {
+            ui.ctx().set_cursor_icon(CursorIcon::ResizeNwSe);
+        } else if let Some(h) = pcb_handle.or(art_handle) {
             ui.ctx().set_cursor_icon(handle_cursor(h));
-        } else if part_at(&self.project, m).is_some() || self.project.pcb.is_some_and(|b| on_edge(rect_of_pcb(map, b), pos)) {
+        } else if part_at(&self.project, m).is_some() || label_at(&self.project, m).is_some() || self.project.pcb.is_some_and(|b| on_edge(rect_of_pcb(map, b), pos)) {
             ui.ctx().set_cursor_icon(CursorIcon::Move);
         }
     }

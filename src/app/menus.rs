@@ -1,5 +1,6 @@
 //! Menu bar, shared menu entries, keyboard shortcuts and help.
 
+use stompforge::export::{from_sheet, to_sheet};
 use stompforge::print::Paper;
 use super::files::{After, confirm};
 use super::App;
@@ -134,7 +135,7 @@ impl App {
         if entry(ui, some, "Rotate", Some((Modifiers::NONE, Key::R))) {
             self.rotate_selected();
         }
-        let any = some || self.pcb_selected || self.art_selected;
+        let any = some || self.pcb_selected || self.art_selected || self.sel_label.is_some();
         if entry(ui, any, "Delete", Some((Modifiers::NONE, Key::Delete))) {
             self.delete_selected();
         }
@@ -210,6 +211,9 @@ impl App {
                 ui.separator();
                 if entry(ui, true, "Rotate enclosure", None) {
                     self.rotate_enclosure();
+                }
+                if entry(ui, true, "Rotate enclosure and controls", None) {
+                    self.rotate_with_contents();
                 }
                 ui.menu_button("PCB outline", |ui| self.pcb_entries(ui));
                 ui.menu_button("Artwork", |ui| self.artwork_entries(ui));
@@ -304,6 +308,7 @@ impl App {
         // An open dropdown or menu gets Escape first.
         if !egui::Popup::is_any_open(ctx) && pressed(Modifiers::NONE, Key::Escape) {
             self.armed = None;
+            self.armed_text = false;
             self.clear_selection();
         }
         if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace) {
@@ -327,6 +332,12 @@ impl App {
                 if let (true, Some(a)) = (self.art_selected, &mut self.project.artwork) {
                     a.x += dx;
                     a.y += dy;
+                }
+                if let Some(i) = self.sel_label.filter(|&i| i < self.project.labels.len()) {
+                    let e = self.project.enclosure.clone();
+                    let t = &mut self.project.labels[i];
+                    let (x, y) = to_sheet(&e, t.face, t.u, t.v);
+                    (t.u, t.v) = from_sheet(&e, t.face, x + dx, y + dy);
                 }
             }
         }

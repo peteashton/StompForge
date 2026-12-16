@@ -62,6 +62,7 @@ enum Icon {
     Part(Kind),
     Add,
     Artwork,
+    Text,
 }
 
 /// The fly-out, and whether the press that opened it is still going on.
@@ -132,10 +133,14 @@ fn paint(p: &Painter, r: Rect, icon: Icon, ink: Color32) {
             }
         }
         Icon::Part(Kind::Toggle) => {
-            hexagon(12.0, 15.0, 15.0, pen);
-            circle(12.0, 15.0, 6.0, pen);
-            line((12.0, 15.0), (18.0, 4.5), hot);
-            disc(18.0, 4.5, 4.0, ORANGE);
+            // Side view: lever, nut, the panel, and the body behind it.
+            line((12.0, 10.0), (17.0, 3.5), hot);
+            disc(17.0, 3.5, 4.0, ORANGE);
+            block(8.5, 10.0, 7.0, 3.0, 0.5, pen);
+            block(2.5, 13.0, 19.0, 2.0, 0.5, pen);
+            block(6.5, 15.0, 11.0, 6.0, 1.2, pen);
+            line((9.0, 21.0), (9.0, 23.0), pen);
+            line((15.0, 21.0), (15.0, 23.0), pen);
         }
         Icon::Part(Kind::Led) => {
             path(&[(7.0, 16.0), (7.0, 10.0), (8.5, 6.5), (12.0, 5.0), (15.5, 6.5), (17.0, 10.0), (17.0, 16.0)], false, pen);
@@ -145,9 +150,15 @@ fn paint(p: &Painter, r: Rect, icon: Icon, ink: Color32) {
             disc(12.0, 11.0, 5.0, ORANGE);
         }
         Icon::Part(Kind::Footswitch) => {
-            hexagon(12.0, 12.0, 21.0, pen);
-            circle(12.0, 12.0, 13.0, pen);
-            disc(12.0, 12.0, 8.0, ORANGE);
+            // Side view: the cap, the bushing, the panel, and the body behind it.
+            p.rect_filled(Rect::from_min_size(at(6.0, 1.5), vec2(12.0, 8.5) * k), 3.5 * k, ORANGE);
+            block(6.0, 1.5, 12.0, 8.5, 3.5, pen);
+            block(9.0, 10.0, 6.0, 3.0, 0.5, pen);
+            block(2.5, 13.0, 19.0, 2.0, 0.5, pen);
+            block(5.0, 15.0, 14.0, 6.0, 1.2, pen);
+            for x in [8.0, 12.0, 16.0] {
+                line((x, 21.0), (x, 23.0), pen);
+            }
         }
         Icon::Part(Kind::Jack) => {
             hexagon(12.0, 12.0, 21.0, pen);
@@ -163,6 +174,12 @@ fn paint(p: &Painter, r: Rect, icon: Icon, ink: Color32) {
         Icon::Part(Kind::Other) => {
             block(4.0, 6.0, 16.0, 12.0, 2.0, pen);
             disc(12.0, 12.0, 5.0, ORANGE);
+        }
+        Icon::Text => {
+            line((5.0, 5.0), (19.0, 5.0), pen);
+            line((12.0, 5.0), (12.0, 19.0), pen);
+            line((9.0, 19.0), (15.0, 19.0), pen);
+            line((4.0, 22.0), (20.0, 22.0), hot);
         }
         Icon::Artwork => {
             block(3.5, 5.0, 17.0, 14.0, 2.0, pen);
@@ -220,6 +237,7 @@ impl App {
         }
         self.status = format!("{}: click on the box to place it. Shift-click places several; Esc stops.", part.name);
         self.armed = Some(part);
+        self.armed_text = false;
     }
 
     /// Width the toolbox panel needs for the chosen number of columns.
@@ -254,8 +272,9 @@ impl App {
         };
         grid(ui, "general", 2, &mut |ui, i| {
             if i == 0 {
-                if tool(ui, Icon::Select, self.armed.is_none(), false).on_hover_text("Select and move (Esc)").clicked() {
+                if tool(ui, Icon::Select, self.armed.is_none() && !self.armed_text, false).on_hover_text("Select and move (Esc)").clicked() {
                     self.armed = None;
+                    self.armed_text = false;
                 }
             } else {
                 let name = format!("Enclosure: {}", self.project.enclosure.name);
@@ -268,15 +287,22 @@ impl App {
         });
         ui.separator();
         let kinds: Vec<Kind> = Kind::ALL.into_iter().filter(|&k| list.iter().any(|(p, _)| Kind::of(p) == k)).collect();
-        grid(ui, "parts", kinds.len(), &mut |ui, i| self.part_tool(ui, kinds[i], &list));
+        // The part tools, then the one that defines a new part.
+        grid(ui, "parts", kinds.len() + 1, &mut |ui, i| {
+            if i < kinds.len() {
+                self.part_tool(ui, kinds[i], &list);
+            } else if tool(ui, Icon::Add, false, false).on_hover_text("Define a new part…").clicked() {
+                self.define_part();
+            }
+        });
         ui.separator();
-        grid(ui, "new", 2, &mut |ui, i| {
+        grid(ui, "extras", 2, &mut |ui, i| {
             if i == 0 {
-                if tool(ui, Icon::Add, false, false).on_hover_text("Define a new part…").clicked() {
-                    self.define_part();
+                if tool(ui, Icon::Artwork, false, false).on_hover_text("Import artwork (SVG)…").clicked() {
+                    self.import_artwork_dialog();
                 }
-            } else if tool(ui, Icon::Artwork, false, false).on_hover_text("Import artwork (SVG)…").clicked() {
-                self.import_artwork_dialog();
+            } else if tool(ui, Icon::Text, self.armed_text, false).on_hover_text("Add a line of text").clicked() {
+                self.arm_text();
             }
         });
         self.flyout_window(ui.ctx(), &list);

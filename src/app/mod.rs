@@ -31,6 +31,12 @@ pub struct App {
     pcb_selected: bool,
     art_selected: bool,
     armed: Option<Part>,
+    /// The text tool is waiting for a click on the box.
+    armed_text: bool,
+    /// The label picked on the layout, by position in the project's list.
+    sel_label: Option<usize>,
+    /// Put the cursor in the text box of the new label.
+    focus_text: bool,
     flyout: Option<toolbox::Flyout>,
     show_enclosure: bool,
     /// Where the enclosure tool is, so its pop-up can hang off it and a click on it is not "outside".
@@ -113,6 +119,9 @@ impl App {
             pcb_selected: false,
             art_selected: false,
             armed: None,
+            armed_text: false,
+            sel_label: None,
+            focus_text: false,
             flyout: None,
             show_enclosure: false,
             enclosure_button: egui::Rect::NOTHING,
@@ -165,6 +174,13 @@ impl App {
         self.view.fit();
     }
 
+    /// Turn the box a quarter clockwise with everything on it.
+    fn rotate_with_contents(&mut self) {
+        stompforge::arrange::rotate_with_contents(&mut self.project);
+        self.clear_selection();
+        self.view.fit();
+    }
+
     fn save_size(&mut self, replace: bool) {
         let e = self.project.enclosure.clone();
         let replacing = (replace && self.library.contains(&self.entry)).then(|| self.entry.clone());
@@ -193,6 +209,12 @@ impl App {
         self.selected.clear();
         self.pcb_selected = false;
         self.art_selected = false;
+        self.sel_label = None;
+    }
+
+    fn select_label(&mut self, i: usize) {
+        self.clear_selection();
+        self.sel_label = Some(i);
     }
 
     fn select_part(&mut self, i: usize) {
@@ -203,6 +225,7 @@ impl App {
     fn toggle_part(&mut self, i: usize) {
         self.pcb_selected = false;
         self.art_selected = false;
+        self.sel_label = None;
         match self.selected.iter().position(|&s| s == i) {
             Some(at) => {
                 self.selected.remove(at);
@@ -251,7 +274,27 @@ impl App {
         if self.art_selected {
             self.project.artwork = None;
         }
+        if let Some(i) = self.sel_label.filter(|&i| i < self.project.labels.len()) {
+            self.project.labels.remove(i);
+        }
         self.clear_selection();
+    }
+
+    fn duplicate_label(&mut self) {
+        let Some(t) = self.sel_label.and_then(|i| self.project.labels.get(i)).cloned() else { return };
+        let mut copy = t;
+        copy.u += 5.0;
+        copy.v += 5.0;
+        self.project.labels.push(copy);
+        self.select_label(self.project.labels.len() - 1);
+    }
+
+    fn arm_text(&mut self) {
+        self.armed = None;
+        self.armed_text = !self.armed_text;
+        if self.armed_text {
+            self.status = "Text: click on the box to place it. Shift-click places several; Esc stops.".into();
+        }
     }
 
     fn copy(&mut self, ctx: &egui::Context) {
