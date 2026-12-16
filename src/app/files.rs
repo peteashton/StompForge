@@ -317,6 +317,7 @@ impl App {
                     locked: false,
                     hidden: false,
                     turns: 0,
+                    crop: None,
                 });
                 self.clear_selection();
                 self.art_selected = true;

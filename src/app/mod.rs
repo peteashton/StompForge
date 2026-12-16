@@ -360,6 +360,18 @@ impl App {
         }
     }
 
+    /// Trim the artwork's box to what is drawn in it, or put the whole drawing back.
+    fn trim_artwork(&mut self, to_content: bool) {
+        let Some(svg) = self.project.artwork.as_ref().map(|a| a.svg.clone()) else { return };
+        let r = &mut self.art.renderer;
+        let Some(whole) = r.whole_size(&svg) else { return };
+        let target = if to_content { r.content_box(&svg) } else { Some((0.0, 0.0, whole.0, whole.1)) };
+        match (target, &mut self.project.artwork) {
+            (Some(t), Some(a)) => a.show_part(whole, t),
+            _ => self.status = "There is nothing drawn in this artwork to trim to".into(),
+        }
+    }
+
     fn centre_artwork(&mut self, x: bool, y: bool) {
         if let Some(a) = &mut self.project.artwork {
             if x {

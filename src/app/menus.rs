@@ -106,6 +106,12 @@ impl App {
                 art.quarter();
             }
         }
+        if entry(ui, !a.locked, "Trim to content", None) {
+            self.trim_artwork(true);
+        }
+        if entry(ui, !a.locked && a.crop.is_some(), "Untrim", None) {
+            self.trim_artwork(false);
+        }
         let (mut locked, mut hidden) = (a.locked, a.hidden);
         ui.checkbox(&mut locked, "Lock position");
         ui.checkbox(&mut hidden, "Hide");

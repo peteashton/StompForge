@@ -430,7 +430,21 @@ impl App {
         if a.locked || a.hidden {
             self.art_selected = false;
         }
+        let mut trim = None;
+        ui.add_enabled_ui(!a.locked, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("Trim to content").on_hover_text("Shrink the box to the drawn parts, so it measures what you see").clicked() {
+                    trim = Some(true);
+                }
+                if ui.add_enabled(a.crop.is_some(), egui::Button::new("Untrim")).on_hover_text("Back to the whole drawing").clicked() {
+                    trim = Some(false);
+                }
+            });
+        });
         let remove = ui.button("Remove artwork").clicked();
+        if let Some(t) = trim {
+            self.trim_artwork(t);
+        }
         if let Some((x, y)) = centre {
             self.centre_artwork(x, y);
         }

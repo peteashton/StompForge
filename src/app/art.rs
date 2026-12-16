@@ -30,7 +30,8 @@ impl ArtCache {
     /// changed noticeably.
     pub fn texture(&mut self, ctx: &egui::Context, art: &Artwork, px: f32) -> Option<egui::TextureId> {
         let k = key(&art.svg);
-        let shown = k.wrapping_add(art.turns as u64 * 0x9e37_79b9);
+        let crop_key = art.crop.map_or(0, |c| (c.0 + 3.0 * c.1 + 5.0 * c.2 + 7.0 * c.3).to_bits());
+        let shown = k.wrapping_add(art.turns as u64 * 0x9e37_79b9).wrapping_add(crop_key);
         let largest = ctx.input(|i| i.max_texture_side).min(4096) as f64;
         let px = (px as f64).clamp(16.0, largest / art.aspect.max(1.0)) as u32;
         if let Some((tk, w, t)) = &self.texture {
@@ -46,11 +47,12 @@ impl ArtCache {
         let mut pixmap = tiny_skia::Pixmap::new(px, height)?;
         // Width as drawn, before any turning.
         let flat = if art.turns % 2 == 1 { height } else { px } as f32;
-        let scale = flat / tree.size().width();
+        let (sx, sy, sw, sh) = art.source((tree.size().width() as f64, tree.size().height() as f64));
+        let scale = flat / sw as f32;
         let place = tiny_skia::Transform::from_translate(px as f32 / 2.0, height as f32 / 2.0)
             .pre_rotate(90.0 * (art.turns % 4) as f32)
             .pre_scale(scale, scale)
-            .pre_translate(-tree.size().width() / 2.0, -tree.size().height() / 2.0);
+            .pre_translate(-(sx + sw / 2.0) as f32, -(sy + sh / 2.0) as f32);
         resvg::render(tree, place, &mut pixmap.as_mut());
         let image = egui::ColorImage::from_rgba_premultiplied([px as usize, height as usize], pixmap.data());
         let texture = ctx.load_texture("artwork", image, egui::TextureOptions::LINEAR);

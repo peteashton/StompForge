@@ -114,3 +114,4 @@ StompForge is free software under the GNU General Public License, version 3
 - Arrange > Rotate enclosure and controls turns the box a quarter clockwise with its parts, text and PCB outline, so they all keep their places (the top panel becomes the right, and so on). The artwork turns with it.
 - LEDs are no longer soldered to the board by default.
 - Artwork can be turned a quarter at a time (Properties panel, or its right-click menu).
+- **Trim to content** (Artwork section, or its right-click menu) shrinks the artwork's box to what is actually drawn in it, keeping its scale and place; **Untrim** puts the whole drawing back. Strokes are included, so very faint or white objects still count. Convert any text in the SVG to outlines in your drawing app first, because live text is drawn with whatever fonts the computer has installed and can differ between machines.

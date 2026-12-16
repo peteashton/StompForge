@@ -282,6 +282,7 @@ fn print_pages_are_built_one_per_sheet_and_bound_into_one_pdf() {
         locked: false,
         hidden: false,
         turns: 0,
+        crop: None,
     });
     let mut o = Options { sheets: Sheet::ALL.to_vec(), artwork: true, paper: Paper::A4 };
     let mut r = Default::default();
@@ -406,6 +407,7 @@ fn turned_artwork_is_drawn_turned_and_swaps_its_size() {
         locked: false,
         hidden: false,
         turns: 0,
+        crop: None,
     };
     let red_at = |a: &Artwork, dx: f64, dy: f64| {
         let img = Renderer::default().face(a, 100.0, 100.0).unwrap();
@@ -422,4 +424,37 @@ fn turned_artwork_is_drawn_turned_and_swaps_its_size() {
         a.quarter();
     }
     assert_eq!((a.turns, a.width, a.height()), (0, 40.0, 20.0));
+}
+
+#[test]
+fn trimming_artwork_keeps_its_scale_and_place_and_can_be_undone() {
+    use stompforge::raster::Renderer;
+    // A 100 x 50 picture with a 20 x 10 red box at (60, 30) to (80, 40).
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect x="60" y="30" width="20" height="10" fill="#f00"/></svg>"##;
+    let mut r = Renderer::default();
+    let whole = r.whole_size(svg).unwrap();
+    let c = r.content_box(svg).unwrap();
+    assert!((c.0 - 60.0).abs() < 0.01 && (c.2 - 20.0).abs() < 0.01 && (c.3 - 10.0).abs() < 0.01);
+    let mut a = Artwork {
+        name: "a.svg".into(), svg: svg.into(), x: 5.0, y: 5.0, width: 50.0, aspect: 0.5, opacity: 1.0,
+        locked: false, hidden: false, turns: 0, crop: None,
+    };
+    a.show_part(whole, c);
+    // Half a millimetre per unit: the box is now 10 x 5 mm, centred on the red patch.
+    assert!((a.width - 10.0).abs() < 0.01 && (a.height() - 5.0).abs() < 0.01);
+    assert!((a.x - (5.0 + (70.0 - 50.0) * 0.5)).abs() < 0.01 && (a.y - (5.0 + (35.0 - 25.0) * 0.5)).abs() < 0.01);
+    // It is red all over the trimmed box on the face.
+    let img = r.face(&a, 100.0, 100.0).unwrap();
+    let k = img.pixels.0 as f64 / 100.0;
+    let at = |dx: f64, dy: f64| {
+        let i = ((((50.0 + a.y + dy) * k) as usize) * img.pixels.0 as usize + ((50.0 + a.x + dx) * k) as usize) * 3;
+        img.rgb[i + 1] < 100
+    };
+    assert!(at(0.0, 0.0) && at(4.0, 2.0) && at(-4.0, -2.0) && !at(6.0, 0.0));
+    a.show_part(whole, (0.0, 0.0, whole.0, whole.1));
+    assert!(a.crop.is_none() && (a.width - 50.0).abs() < 1e-9 && (a.x - 5.0).abs() < 1e-9 && (a.y - 5.0).abs() < 1e-9);
+    // Turned a quarter, the same trim still lands on the patch.
+    a.quarter();
+    a.show_part(whole, c);
+    assert!((a.width - 5.0).abs() < 0.01 && (a.height() - 10.0).abs() < 0.01);
 }

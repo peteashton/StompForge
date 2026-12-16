@@ -376,9 +376,38 @@ pub struct Artwork {
     /// Quarter turns clockwise. `width` and `aspect` are as shown, after turning.
     #[serde(default)]
     pub turns: u8,
+    /// The part of the SVG that is shown (x, y, width, height in its own
+    /// units), when it has been trimmed to its content.
+    #[serde(default)]
+    pub crop: Option<(f64, f64, f64, f64)>,
 }
 
 impl Artwork {
+    /// The part of the SVG that is drawn, given the whole picture's size.
+    pub fn source(&self, whole: (f64, f64)) -> (f64, f64, f64, f64) {
+        self.crop.unwrap_or((0.0, 0.0, whole.0, whole.1))
+    }
+
+    /// Show `new` (x, y, width, height in the SVG's units) in place of what
+    /// is shown now, keeping the picture's scale and its place on the box.
+    pub fn show_part(&mut self, whole: (f64, f64), new: (f64, f64, f64, f64)) {
+        let old = self.source(whole);
+        let odd = self.turns % 2 == 1;
+        // Millimetres per SVG unit, from the width as drawn before turning.
+        let flat = if odd { self.height() } else { self.width };
+        let k = flat / old.2;
+        // Move the centre by the shift of the picture's centre, turned.
+        let (dx, dy) = ((new.0 + new.2 / 2.0 - old.0 - old.2 / 2.0) * k, (new.1 + new.3 / 2.0 - old.1 - old.3 / 2.0) * k);
+        let (s, c) = (90.0 * self.turns as f64).to_radians().sin_cos();
+        self.x += dx * c - dy * s;
+        self.y += dx * s + dy * c;
+        let (fw, fh) = (new.2 * k, new.3 * k);
+        let (w, h) = if odd { (fh, fw) } else { (fw, fh) };
+        self.width = w;
+        self.aspect = h / w;
+        self.crop = if new == (0.0, 0.0, whole.0, whole.1) { None } else { Some(new) };
+    }
+
     /// Turn a quarter clockwise about its centre.
     pub fn quarter(&mut self) {
         let (w, h) = (self.height(), self.width);
