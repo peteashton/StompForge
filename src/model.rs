@@ -344,7 +344,7 @@ pub struct TextOptions {
 
 impl Default for TextOptions {
     fn default() -> Self {
-        TextOptions { show: true, in_template: true, size: 4.0 }
+        TextOptions { show: true, in_template: true, size: 3.0 }
     }
 }
 

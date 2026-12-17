@@ -359,7 +359,7 @@ impl App {
                     let (lx, ly) = label_local(&self.project, start, m);
                     let k = (lx.abs() / (w / 2.0 + TEXT_PAD)).max(ly.abs() / (h / 2.0 + TEXT_PAD));
                     let size = start.size * k;
-                    self.project.labels[i].size = if alt { size } else { (size * 10.0).round() / 10.0 }.clamp(1.5, 60.0);
+                    self.project.labels[i].size = if alt { size } else { (size * 10.0).round() / 10.0 }.clamp(0.5, 60.0);
                 }
             }
             Drag::Band { .. } => {}
@@ -397,7 +397,8 @@ impl App {
                 let size = self.project.text.size;
                 self.project.labels.push(Label::new("Text", face, u, v, size));
                 self.select_label(self.project.labels.len() - 1);
-                self.focus_text = true;
+                self.editing_text = Some(self.project.labels.len() - 1);
+                self.edit_fresh = true;
                 if !add {
                     self.armed_text = false;
                 }
@@ -530,6 +531,20 @@ impl App {
     }
 
     pub fn canvas(&mut self, ui: &mut egui::Ui, issues: &[Issue]) {
+        // What was typed into the box over the text, last frame.
+        if let Some((n, text, done)) = self.pending_edit.take() {
+            if n < self.project.labels.len() {
+                if done && text.trim().is_empty() {
+                    self.project.labels.remove(n);
+                    self.clear_selection();
+                } else {
+                    self.project.labels[n].text = text;
+                    if done {
+                        self.editing_text = None;
+                    }
+                }
+            }
+        }
         let e = self.project.enclosure.clone();
         let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         let span = Vec2::new((e.width + 2.0 * e.depth) as f32, (e.length + 2.0 * e.depth) as f32);
@@ -554,6 +569,13 @@ impl App {
         if let Some(pos) = resp.interact_pointer_pos() {
             if resp.clicked() {
                 self.click(map, pos, add, alt);
+            }
+            if resp.double_clicked() {
+                if let Some(i) = label_at(&self.project, map.mm(pos)) {
+                    self.select_label(i);
+                    self.editing_text = Some(i);
+                    self.edit_fresh = true;
+                }
             }
             if resp.drag_started_by(PointerButton::Primary) {
                 self.start_drag(map, press.unwrap_or(pos), add);
@@ -695,7 +717,9 @@ impl App {
             for (n, t) in self.project.labels.iter().enumerate() {
                 let worst = issues.iter().filter(|x| x.labels.contains(&n)).map(|x| x.severity).max();
                 let colour = if self.sel_label == Some(n) { accent } else { worst.map_or(ink, super::colour) };
-                text_line(t, colour, (1.2 + 0.05 * t.size as f32 * map.scale / 4.0).min(3.0));
+                if self.editing_text != Some(n) {
+                    text_line(t, colour, (1.2 + 0.05 * t.size as f32 * map.scale / 4.0).min(3.0));
+                }
                 if self.sel_label == Some(n) {
                     let corners: Vec<Pos2> = [(-1, -1), (1, -1), (1, 1), (-1, 1)].iter().map(|&h| map.scr(label_corner(&self.project, t, h))).collect();
                     painter.add(egui::Shape::closed_line(corners.clone(), Stroke::new(1.0, accent)));
@@ -714,6 +738,33 @@ impl App {
                 }
             }
         }
+
+        // Editing text where it sits: a box over the text, then back to the line font.
+        let mut edited: Option<(usize, String, bool)> = None;
+        if let Some(n) = self.editing_text.filter(|&n| n < self.project.labels.len() && self.project.text.show) {
+            let t = &self.project.labels[n];
+            let centre = map.scr(label_centre(&self.project, t));
+            let wide = (t.size_mm().0 as f32 * map.scale + 40.0).max(90.0);
+            let id = ui.scope_id().with(("canvas text", n));
+            let mut buf = t.text.clone();
+            let edit = egui::TextEdit::singleline(&mut buf)
+                .id(id)
+                .font(FontId::proportional(14.0))
+                .align(egui::Align2::CENTER_CENTER)
+                .desired_width(wide);
+            let r = ui.put(Rect::from_center_size(centre, Vec2::new(wide, 24.0)), edit);
+            if self.edit_fresh {
+                self.edit_fresh = false;
+                r.request_focus();
+                if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
+                    let n = buf.chars().count();
+                    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(n))));
+                    state.store(ui.ctx(), id);
+                }
+            }
+            edited = Some((n, buf, r.lost_focus()));
+        }
+        self.pending_edit = edited;
 
         // Handles for resizing.
         let handles = |r: Rect, corners_only: bool| {

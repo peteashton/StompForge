@@ -38,7 +38,10 @@ pub struct App {
     /// The label picked on the layout, by position in the project's list.
     sel_label: Option<usize>,
     /// Put the cursor in the text box of the new label.
-    focus_text: bool,
+    /// The text being edited on the canvas, and whether to select it all first.
+    editing_text: Option<usize>,
+    edit_fresh: bool,
+    pending_edit: Option<(usize, String, bool)>,
     flyout: Option<toolbox::Flyout>,
     show_enclosure: bool,
     /// Where the enclosure tool is, so its pop-up can hang off it and a click on it is not "outside".
@@ -141,7 +144,9 @@ impl App {
             armed: None,
             armed_text: false,
             sel_label: None,
-            focus_text: false,
+            editing_text: None,
+            edit_fresh: false,
+            pending_edit: None,
             flyout: None,
             show_enclosure: false,
             enclosure_button: egui::Rect::NOTHING,
@@ -234,6 +239,7 @@ impl App {
         self.pcb_selected = false;
         self.art_selected = false;
         self.sel_label = None;
+        self.editing_text = None;
     }
 
     fn select_label(&mut self, i: usize) {

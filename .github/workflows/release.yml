@@ -1,14 +1,17 @@
 # Builds the downloads for Linux, Windows and macOS and puts them in a draft
-# release. Start it by pushing a tag such as v0.9.0, or run it by hand from the
-# Actions tab (a by-hand run builds the files but does not make a release).
+# release. At the moment it only runs by hand from the Actions tab (a by-hand
+# run builds the files but does not make a release). Re-enable the tag trigger
+# below when the repository is public, then push a tag such as v0.9.0.
 #
 # The macOS app is signed and notarised when these secrets exist (see README):
 #   MACOS_CERTIFICATE, MACOS_CERTIFICATE_PASSWORD, APPLE_ID, APPLE_APP_PASSWORD, APPLE_TEAM_ID
 # Without them it still builds, but the Mac will warn about an unidentified developer.
 name: release
 on:
-  push:
-    tags: ["v*"]
+  # Switched off until the repository is public. To make releases from a tag
+  # again, remove the "#" from the next three lines.
+  # push:
+  #   tags: ["v*"]
   workflow_dispatch:
 permissions:
   contents: write

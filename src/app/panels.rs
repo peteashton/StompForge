@@ -307,14 +307,13 @@ impl App {
         ui.checkbox(&mut self.project.text.show, "Show text on the layout").on_hover_text("Also switches the fit checks for text off");
         ui.checkbox(&mut self.project.text.in_template, "Print on the drill template");
         egui::Grid::new("text options").show(ui, |ui| {
-            num(ui, "Size of new text", &mut self.project.text.size, 1.5..=60.0);
+            row(ui, "Size of new text", &mut self.project.text.size, 0.5, 0.5..=60.0);
             ui.label("Font");
             ui.weak("Line font, capitals").on_hover_text("One built-in font, so the screen, the template and the CAD files all match");
             ui.end_row();
         });
         ui.add_space(4.0);
         let depth = (self.project.enclosure.depth / 2.0).round();
-        let focus_now = std::mem::take(&mut self.focus_text);
         let mut pick = None;
         let (mut copy, mut remove) = (false, false);
         for n in 0..self.project.labels.len() {
@@ -322,15 +321,11 @@ impl App {
             let shown = self.project.labels[n].text.clone();
             let title = if shown.trim().is_empty() { "(empty)".to_string() } else { shown };
             let title = egui::RichText::new(format!("{title}  ·  {:?}", self.project.labels[n].face));
-            let focus = focus_now && open;
             let r = egui::CollapsingHeader::new(if open { title.strong() } else { title }).id_salt(("label", n)).open(Some(open)).show(ui, |ui| {
                 let t = &mut self.project.labels[n];
                 egui::Grid::new(("label grid", n)).show(ui, |ui| {
                     ui.label("Text");
-                    let edit = ui.add(egui::TextEdit::singleline(&mut t.text).desired_width(120.0));
-                    if focus {
-                        edit.request_focus();
-                    }
+                    ui.add(egui::TextEdit::singleline(&mut t.text).desired_width(120.0));
                     ui.end_row();
                     ui.label("Panel");
                     let before = t.face;
@@ -352,7 +347,7 @@ impl App {
                     num(ui, a, &mut t.u, -250.0..=250.0);
                     num(ui, b, &mut t.v, -250.0..=250.0);
                     ui.label("Size");
-                    spin(ui, &mut t.size, 0.5, 1.5..=60.0, " mm");
+                    spin(ui, &mut t.size, 0.5, 0.5..=60.0, " mm");
                     ui.end_row();
                     ui.label("Style");
                     ui.horizontal(|ui| {
