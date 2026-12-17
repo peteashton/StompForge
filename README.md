@@ -134,7 +134,7 @@ git push origin v0.9.0
 
 ### Building the Mac download on your own Mac
 
-If GitHub has no Mac runner free, `scripts/build-mac.sh` makes the same signed and notarised disk image on your own Mac (instructions are at the top of the script). Then attach it to the release by hand: open the draft release on GitHub, Edit, drag `out/StompForge-VERSION-macos.dmg` into the files, and Save. Or: `gh release upload vVERSION out/StompForge-VERSION-macos.dmg`. The Linux and Windows files are made by the workflow either way; a run with a cancelled Mac job still keeps its other jobs' files for a few days, but the draft release itself is only made when all three jobs pass.
+If GitHub has no Mac runner free, `scripts/build-mac.sh` makes the same signed and notarised disk image on your own Mac (instructions are at the top of the script). Then attach it to the release by hand: open the draft release on GitHub, Edit, drag `out/StompForge-VERSION-macos.dmg` into the files, and Save. Or: `gh release upload vVERSION out/StompForge-VERSION-macos.dmg`. The Linux and Windows files are made by the workflow either way; if the Mac job fails or never gets a runner, the draft release is still made from the Linux and Windows files, so you only need to add the Mac one.
 
 ### Signing and notarising the Mac app
 
