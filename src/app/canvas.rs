@@ -509,7 +509,7 @@ impl App {
                     });
                 }
                 if entry(ui, !self.clipboard.is_empty(), "Paste", None) {
-                    self.insert(self.clipboard.clone());
+                    self.paste(self.clipboard.clone());
                 }
                 if entry(ui, !self.project.items.is_empty(), "Select all", None) {
                     self.select_all();

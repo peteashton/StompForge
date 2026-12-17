@@ -3,7 +3,7 @@
 use stompforge::export::{from_sheet, to_sheet};
 use stompforge::print::Paper;
 use super::files::{After, confirm};
-use super::App;
+use super::{App, Clip};
 use eframe::egui::{self, Button, Key, KeyboardShortcut, Modifiers, Ui};
 use stompforge::arrange::*;
 use stompforge::model::*;
@@ -129,7 +129,8 @@ impl App {
     }
 
     pub fn edit_entries(&mut self, ui: &mut Ui) {
-        let some = !self.selected.is_empty();
+        let parts = !self.selected.is_empty();
+        let some = parts || self.sel_label.is_some();
         if entry(ui, some, "Cut", Some((CMD, Key::X))) {
             self.copy(ui.ctx());
             self.delete_selected();
@@ -138,12 +139,12 @@ impl App {
             self.copy(ui.ctx());
         }
         if entry(ui, !self.clipboard.is_empty(), "Paste", Some((CMD, Key::V))) {
-            self.insert(self.clipboard.clone());
+            self.paste(self.clipboard.clone());
         }
         if entry(ui, some, "Duplicate", Some((CMD, Key::D))) {
             self.duplicate();
         }
-        if entry(ui, some, "Rotate", Some((Modifiers::NONE, Key::R))) {
+        if entry(ui, parts, "Rotate", Some((Modifiers::NONE, Key::R))) {
             self.rotate_selected();
         }
         let any = some || self.pcb_selected || self.art_selected || self.sel_label.is_some();
@@ -270,9 +271,9 @@ impl App {
                     self.copy(ctx);
                     self.delete_selected();
                 }
-                egui::Event::Paste(text) => match serde_json::from_str::<Vec<Item>>(&text) {
-                    Ok(items) => self.insert(items),
-                    Err(_) => self.status = "The clipboard does not hold StompForge parts".into(),
+                egui::Event::Paste(text) => match Clip::parse(&text) {
+                    Some(clip) => self.paste(clip),
+                    None => self.status = "The clipboard does not hold StompForge parts".into(),
                 },
                 _ => {}
             }

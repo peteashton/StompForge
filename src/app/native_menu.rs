@@ -40,6 +40,10 @@ fn some_selected(a: &App) -> bool {
     !a.selected.is_empty()
 }
 
+fn parts_or_text(a: &App) -> bool {
+    !a.selected.is_empty() || a.sel_label.is_some()
+}
+
 fn level(a: &App) -> bool {
     !a.selected.is_empty() && same_face(&a.project, &a.selected)
 }
@@ -94,10 +98,10 @@ impl NativeMenu {
         me.add(&edit, "undo", "Undo", None, |a| !a.undo.is_empty());
         me.add(&edit, "redo", "Redo", None, |a| !a.redo.is_empty());
         let _ = edit.append(&PredefinedMenuItem::separator());
-        me.add(&edit, "cut", "Cut", None, some_selected);
-        me.add(&edit, "copy", "Copy", None, some_selected);
+        me.add(&edit, "cut", "Cut", None, parts_or_text);
+        me.add(&edit, "copy", "Copy", None, parts_or_text);
         me.add(&edit, "paste", "Paste", None, |a| !a.clipboard.is_empty());
-        me.add(&edit, "duplicate", "Duplicate", None, some_selected);
+        me.add(&edit, "duplicate", "Duplicate", None, parts_or_text);
         me.add(&edit, "rotate", "Rotate", None, some_selected);
         me.add(&edit, "delete", "Delete", None, |a| some_selected(a) || a.pcb_selected || a.art_selected || a.sel_label.is_some());
         me.add(&edit, "select_all", "Select All", None, |a| !a.project.items.is_empty());
@@ -261,7 +265,7 @@ impl App {
                 self.delete_selected();
             }
             "copy" => self.copy(ctx),
-            "paste" => self.insert(self.clipboard.clone()),
+            "paste" => self.paste(self.clipboard.clone()),
             "duplicate" => self.duplicate(),
             "rotate" => self.rotate_selected(),
             "delete" => self.delete_selected(),

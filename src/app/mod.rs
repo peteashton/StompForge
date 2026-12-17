@@ -47,7 +47,7 @@ pub struct App {
     /// Where the enclosure tool is, so its pop-up can hang off it and a click on it is not "outside".
     enclosure_button: egui::Rect,
     show_settings: bool,
-    clipboard: Vec<Item>,
+    clipboard: Clip,
     view: canvas::View,
     art: art::ArtCache,
     status: String,
@@ -73,6 +73,26 @@ pub struct App {
     autosaved: Project,
     autosave_time: f64,
     title: String,
+}
+
+/// What Copy and Cut hold: parts and text, as JSON on the system clipboard too.
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+struct Clip {
+    #[serde(default)]
+    items: Vec<Item>,
+    #[serde(default)]
+    labels: Vec<Label>,
+}
+
+impl Clip {
+    fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.labels.is_empty()
+    }
+
+    /// From the system clipboard: the current form, or the older bare list of parts.
+    fn parse(text: &str) -> Option<Clip> {
+        serde_json::from_str::<Clip>(text).ok().filter(|c| !c.is_empty()).or_else(|| serde_json::from_str::<Vec<Item>>(text).ok().map(|items| Clip { items, labels: vec![] }))
+    }
 }
 
 pub fn run(file: Option<PathBuf>) -> eframe::Result {
@@ -151,7 +171,7 @@ impl App {
             show_enclosure: false,
             enclosure_button: egui::Rect::NOTHING,
             show_settings: false,
-            clipboard: vec![],
+            clipboard: Clip::default(),
             view: Default::default(),
             art: Default::default(),
             status: "Pick a tool on the left, then click on the box. Right-click for more.".into(),
@@ -328,14 +348,20 @@ impl App {
     }
 
     fn copy(&mut self, ctx: &egui::Context) {
-        if self.selected.is_empty() {
+        let label = self.sel_label.and_then(|i| self.project.labels.get(i)).cloned();
+        if self.selected.is_empty() && label.is_none() {
             return;
         }
-        self.clipboard = self.selected.iter().map(|&i| self.project.items[i].clone()).collect();
+        self.clipboard = Clip { items: self.selected.iter().map(|&i| self.project.items[i].clone()).collect(), labels: label.into_iter().collect() };
         if let Ok(text) = serde_json::to_string(&self.clipboard) {
             ctx.copy_text(text);
         }
-        self.status = format!("Copied {} part(s)", self.clipboard.len());
+        let (p, t) = (self.clipboard.items.len(), self.clipboard.labels.len());
+        self.status = match (p, t) {
+            (_, 0) => format!("Copied {p} part(s)"),
+            (0, _) => "Copied the text".into(),
+            _ => format!("Copied {p} part(s) and {t} text"),
+        };
     }
 
     /// Add copies with fresh labels, stepped aside if something is there.
@@ -354,7 +380,30 @@ impl App {
         }
     }
 
+    /// Paste parts and text; anything that lands on its original is stepped aside.
+    fn paste(&mut self, clip: Clip) {
+        let Clip { items, labels } = clip;
+        let any_items = !items.is_empty();
+        self.insert(items);
+        let mut last = None;
+        for mut t in labels {
+            while self.project.labels.iter().any(|o| o.face == t.face && (o.u - t.u).abs() < 0.01 && (o.v - t.v).abs() < 0.01) {
+                t.u += 5.0;
+                t.v += 5.0;
+            }
+            self.project.labels.push(t);
+            last = Some(self.project.labels.len() - 1);
+        }
+        if let (false, Some(i)) = (any_items, last) {
+            self.select_label(i);
+        }
+    }
+
     fn duplicate(&mut self) {
+        if self.selected.is_empty() {
+            self.duplicate_label();
+            return;
+        }
         let copies = self.selected.iter().map(|&i| self.project.items[i].clone()).collect();
         self.insert(copies);
     }
