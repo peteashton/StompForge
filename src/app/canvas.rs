@@ -483,12 +483,29 @@ impl App {
             }
             Menu::Art => self.artwork_entries(ui),
             Menu::Label => {
-                if entry(ui, true, "Duplicate", None) {
-                    self.duplicate_label();
-                }
-                if entry(ui, true, "Delete", None) {
-                    self.delete_selected();
-                }
+                self.edit_entries(ui);
+                ui.separator();
+                ui.menu_button("Centre on panel", |ui| {
+                    for (x, y, name) in [(true, false, "Horizontally"), (false, true, "Vertically"), (true, true, "Both")] {
+                        if entry(ui, true, name, None) {
+                            self.centre_label(x, y);
+                        }
+                    }
+                });
+                ui.menu_button("Move to panel", |ui| {
+                    for face in Face::ALL {
+                        if entry(ui, true, &format!("{face:?}"), None) {
+                            let depth = (self.project.enclosure.depth / 2.0).round();
+                            if let Some(t) = self.sel_label.and_then(|i| self.project.labels.get_mut(i)) {
+                                if t.face != face {
+                                    t.face = face;
+                                    t.u = 0.0;
+                                    t.v = if face == Face::Front { 0.0 } else { depth };
+                                }
+                            }
+                        }
+                    }
+                });
                 if entry(ui, true, "Reset rotation", None) {
                     if let Some(t) = self.sel_label.and_then(|i| self.project.labels.get_mut(i)) {
                         t.rotation = 0.0;

@@ -144,7 +144,7 @@ impl App {
         if entry(ui, some, "Duplicate", Some((CMD, Key::D))) {
             self.duplicate();
         }
-        if entry(ui, parts, "Rotate", Some((Modifiers::NONE, Key::R))) {
+        if entry(ui, some, "Rotate", Some((Modifiers::NONE, Key::R))) {
             self.rotate_selected();
         }
         let any = some || self.pcb_selected || self.art_selected || self.sel_label.is_some();

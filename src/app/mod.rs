@@ -409,6 +409,13 @@ impl App {
     }
 
     fn rotate_selected(&mut self) {
+        // Text turns a quarter at a time, as the +90° button does.
+        if self.selected.is_empty() {
+            if let Some(t) = self.sel_label.and_then(|i| self.project.labels.get_mut(i)) {
+                t.rotation = (t.rotation + 90.0).rem_euclid(360.0);
+            }
+            return;
+        }
         for &i in &self.selected {
             let it = &mut self.project.items[i];
             it.turns = (it.turns + 1) % 4;
@@ -463,6 +470,22 @@ impl App {
     }
 
     /// Centre the selected parts on their panel, or on the PCB.
+    /// Centre the selected text on its panel, across and/or down.
+    fn centre_label(&mut self, x: bool, y: bool) {
+        let Some(i) = self.sel_label.filter(|&i| i < self.project.labels.len()) else { return };
+        let e = self.project.enclosure.clone();
+        let t = &mut self.project.labels[i];
+        let mid = stompforge::export::to_sheet(&e, t.face, 0.0, if t.face == Face::Front { 0.0 } else { e.depth / 2.0 });
+        let (mut sx, mut sy) = stompforge::export::to_sheet(&e, t.face, t.u, t.v);
+        if x {
+            sx = mid.0;
+        }
+        if y {
+            sy = mid.1;
+        }
+        (t.u, t.v) = stompforge::export::from_sheet(&e, t.face, sx, sy);
+    }
+
     fn centre_selected(&mut self, on_pcb: bool, x: bool, y: bool) {
         let Some(&first) = self.selected.first() else { return };
         let e = &self.project.enclosure;

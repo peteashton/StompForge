@@ -48,6 +48,10 @@ fn level(a: &App) -> bool {
     !a.selected.is_empty() && same_face(&a.project, &a.selected)
 }
 
+fn level_or_text(a: &App) -> bool {
+    level(a) || (a.selected.is_empty() && a.sel_label.is_some())
+}
+
 fn artwork_free(a: &App) -> bool {
     a.project.artwork.as_ref().is_some_and(|x| !x.locked)
 }
@@ -102,7 +106,7 @@ impl NativeMenu {
         me.add(&edit, "copy", "Copy", None, parts_or_text);
         me.add(&edit, "paste", "Paste", None, |a| !a.clipboard.is_empty());
         me.add(&edit, "duplicate", "Duplicate", None, parts_or_text);
-        me.add(&edit, "rotate", "Rotate", None, some_selected);
+        me.add(&edit, "rotate", "Rotate", None, parts_or_text);
         me.add(&edit, "delete", "Delete", None, |a| some_selected(a) || a.pcb_selected || a.art_selected || a.sel_label.is_some());
         me.add(&edit, "select_all", "Select All", None, |a| !a.project.items.is_empty());
 
@@ -117,7 +121,7 @@ impl NativeMenu {
         let on_panel = Submenu::new("Centre on Panel", true);
         let on_pcb = Submenu::new("Centre on PCB", true);
         for (id, name) in [("xy", "Both"), ("x", "Horizontally"), ("y", "Vertically")] {
-            me.add(&on_panel, &format!("panel:{id}"), name, None, level);
+            me.add(&on_panel, &format!("panel:{id}"), name, None, level_or_text);
             me.add(&on_pcb, &format!("pcb:{id}"), name, None, |a| level(a) && a.project.items[a.selected[0]].face == Face::Front && a.project.pcb.is_some());
         }
         for sub in [&align, &distribute, &on_panel, &on_pcb] {
@@ -276,7 +280,13 @@ impl App {
                 }
             }
             "distribute" => distribute(&mut self.project, &self.selected, if x { Axis::X } else { Axis::Y }),
-            "panel" => self.centre_selected(false, x, y),
+            "panel" => {
+                if self.selected.is_empty() {
+                    self.centre_label(x, y);
+                } else {
+                    self.centre_selected(false, x, y);
+                }
+            }
             "pcb" => self.centre_selected(true, x, y),
             "rotate_box" => self.rotate_enclosure(),
             "rotate_all" => self.rotate_with_contents(),
