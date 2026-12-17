@@ -160,6 +160,11 @@ pub mod opened {
 
         impl OpenHandler {
             // The "open documents" Apple event: the files are a list in the direct object.
+            #[unsafe(method(reinstall:))]
+            fn reinstall(&self, _note: &AnyObject) {
+                install();
+            }
+
             #[unsafe(method(handleOpen:withReplyEvent:))]
             fn handle_open(&self, event: &AnyObject, _reply: &AnyObject) {
                 // SAFETY: standard NSAppleEventDescriptor methods.
@@ -186,16 +191,38 @@ pub mod opened {
         }
     );
 
-    /// Start listening for the "open documents" event. Safe to call more than once.
-    pub fn listen() {
-        let handler: Retained<OpenHandler> = unsafe { msg_send![OpenHandler::class(), new] };
+    /// The one handler object, as an address (the event manager does not keep it alive).
+    static HANDLER: OnceLock<usize> = OnceLock::new();
+
+    fn handler() -> *mut AnyObject {
+        *HANDLER.get_or_init(|| {
+            let handler: Retained<OpenHandler> = unsafe { msg_send![OpenHandler::class(), new] };
+            Retained::into_raw(handler) as usize
+        }) as *mut AnyObject
+    }
+
+    /// Point the system's "open documents" event at our handler. AppKit installs
+    /// its own handler as the app starts, so this is done again at each stage of
+    /// launching, before Finder's open request is delivered.
+    fn install() {
         let manager: Retained<AnyObject> = unsafe { msg_send![class!(NSAppleEventManager), sharedAppleEventManager] };
         // 'aevt' and 'odoc'
         unsafe {
-            let _: () = msg_send![&*manager, setEventHandler: &*handler, andSelector: sel!(handleOpen:withReplyEvent:), forEventClass: 0x6165_7674u32, andEventID: 0x6F64_6F63u32];
+            let _: () = msg_send![&*manager, setEventHandler: handler(), andSelector: sel!(handleOpen:withReplyEvent:), forEventClass: 0x6165_7674u32, andEventID: 0x6F64_6F63u32];
         }
-        // The event manager does not keep its handler alive.
-        std::mem::forget(handler);
+    }
+
+    /// Start listening for the "open documents" event. Safe to call more than once.
+    pub fn listen() {
+        install();
+        static OBSERVING: std::sync::Once = std::sync::Once::new();
+        OBSERVING.call_once(|| unsafe {
+            let centre: Retained<AnyObject> = msg_send![class!(NSNotificationCenter), defaultCenter];
+            for name in ["NSApplicationWillFinishLaunchingNotification", "NSApplicationDidFinishLaunchingNotification", "NSApplicationDidBecomeActiveNotification"] {
+                let name = NSString::from_str(name);
+                let _: () = msg_send![&*centre, addObserver: handler(), selector: sel!(reinstall:), name: &*name, object: std::ptr::null::<AnyObject>()];
+            }
+        });
     }
 
     pub fn wake_with(ctx: &eframe::egui::Context) {
