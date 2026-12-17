@@ -1,151 +1,139 @@
-# StompForge (version 0.8)
+<p align="center">
+  <img src="assets/icon/stompforge-1024.png" alt="StompForge icon" width="120">
+</p>
 
-Lay out a pedal enclosure first, then get the drill template and the PCB
-placement guide from the same layout.
+<h1 align="center">StompForge</h1>
 
-## Run
+<p align="center">
+  <strong>Lay out the enclosure first. Get the drill template and the PCB guide from the same layout.</strong>
+</p>
 
-Install Rust from <https://rustup.rs>, then in this folder:
+<p align="center">
+  <a href="https://github.com/peteashton/StompForge/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/peteashton/StompForge?include_prereleases&label=release"></a>
+  <a href="LICENSE"><img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-blue"></a>
+  <a href="https://github.com/peteashton/StompForge/actions/workflows/build.yml"><img alt="Build" src="https://github.com/peteashton/StompForge/actions/workflows/build.yml/badge.svg"></a>
+  <img alt="Platforms: macOS, Windows, Linux" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey">
+  <a href="https://discord.gg/s3JfqwAys"><img alt="Discord" src="https://img.shields.io/badge/chat-Discord-5865F2"></a>
+</p>
 
-    cargo run --release
+StompForge is a free, open source layout tool for guitar pedal builders. Most
+pedal layout starts with the circuit board and hopes the box works out.
+StompForge starts with the **enclosure**: choose a standard box (or define your
+own), drop the pots, switches, jacks, LEDs and footswitch onto the face and
+sides, and let the fit checks tell you what will not work before you drill
+anything. When the layout is right, one click gives you:
 
-The program is left in `target/release/stompforge`. Without a window:
+- a **drill template** to print at actual size, stick on the box and fold around the sides
+- **PCB placement guides** (SVG and DXF) that import into KiCad and other EDA tools, so the board is designed to fit the box rather than the other way round
+- a **position table** and **drill bit list**
 
-    cargo run --release -- export examples/example-1590bb.stomp out
+<p align="center">
+  <img src="docs/images/main-window.png" alt="The StompForge window with an example Hammond 1590BB layout" width="860">
+</p>
 
-## Use
+## Features
 
-- The toolbox on the left has the enclosure tool and one tool for each kind of
-  part. "»" switches between one and two columns.
-- Enclosure tool: choose a size (smallest first), "Rotate" between portrait and
-  landscape, or open "Enclosure details" to change dimensions and names: "Save"
-  updates that library entry, "Save as new" adds one, "Delete" removes it.
-- Part tools: click one, then click the face or a side. Hold or right-click a
-  tool to pick another kind, such as a 24 mm pot. The part follows the pointer
-  with the same snapping and fit warnings as a dragged part. Shift-click places
-  several.
-- Drag to move, including from one panel to another. Centres snap to the enclosure and PCB centre lines and to
-  other parts; hold Alt to stop snapping. On a side panel they also snap to
-  parts on the opposite side, to line up pairs of jacks.
-- Shift or Cmd/Ctrl-click, or drag a box over empty space, to select several,
-  then align or space them evenly.
-- Click the PCB outline or artwork to get resize handles.
-- File > Import artwork takes an SVG (or drop one on the window). Lock it once
-  it is placed.
-- Right-click for more. Scroll to pan; pinch or Cmd/Ctrl-scroll to zoom.
-- Help > Mouse and keyboard lists the rest.
-- File > Export lets you choose which files to write. Point at an option to
-  see what it is for.
-- File > Print (Cmd/Ctrl-P) previews and prints the drill template, face
-  layout, PCB overlay, position table and drill bit list, one per page, with
-  or without artwork. On macOS and Linux it prints directly. On Windows it
-  opens a PDF to print from: choose "Actual size".
+- **Enclosure first.** A built-in library of Hammond 1590 enclosures ordered by size, plus your own custom boxes.
+- **All the panels at once.** Work on the face and all four sides in one view, and drag parts from one panel to another.
+- **Parts that know their size.** Pots in several sizes, toggle and rotary switches, footswitches, jacks, LEDs and DC sockets, each with a hole size, body and clearance. Add your own to a personal library.
+- **Fit checks.** Warnings for overlapping holes, parts that collide, parts too close to a wall or boss, board-mounted parts that need different standoff heights, and text running into a hole or off its panel.
+- **Snapping and alignment.** Snap to centre lines and other parts, line up jacks across opposite sides, and align, distribute or centre groups of parts.
+- **PCB outline and artwork.** Place a board outline to see what sits on it, and import SVG artwork for the face with lock, turn, resize and "trim to content".
+- **Text labels.** Add and edit labels directly on the canvas. Text turns to suit each panel so it reads the right way up once the template is stuck on the box.
+- **Print-ready output.** Drill templates that tile over several A4 or Letter pages with registration marks when a box is bigger than the paper. File > Print previews the drill template, face layout, PCB overlay and drill bit list.
+- **Your files are yours.** Projects are single compressed `.stomp` files, with the artwork included. Work in progress is saved aside as you go and offered back after a crash.
+- **Light, dark or follow the system**, and a native menu bar on macOS.
 
-Projects, including their artwork, are saved as single `.stomp` files
-(gzip-compressed JSON; `gunzip -c file.stomp` shows the contents). Projects
-saved as `.json` by earlier versions still open. Unsaved
-work is copied aside as you go and offered back after a crash.
+<p align="center">
+  <img src="docs/images/drill-template.png" alt="A drill template exported from the example layout" width="520">
+</p>
 
-| File | Use |
-| --- | --- |
-| drill-template.pdf / .svg | Print at 100%, check the 50 mm bar, stick on the face, fold the tabs down |
-| pcb-controls.svg / .dxf | Board-mounted parts: outlines, shaft centres, PCB outline |
-| pcb-keepouts.svg / .dxf | Walls, corner bosses and the shadows of other parts |
-| positions.csv | Centres relative to the face centre, y down |
+## Download
 
-## Into KiCad
+Get the latest build from the **[Releases page](https://github.com/peteashton/StompForge/releases/latest)**.
 
-1. PCB editor: File > Import > Graphics. Pick `pcb-controls.svg` or `.dxf`,
-   layer `User.Drawings` (or `F.Silkscreen`), scale 1, units mm.
-2. Import the keep-outs on another user layer at the same position. The two
-   files share a page, so they line up.
-3. Move each footprint so its **shaft centre** sits on its cross. A footprint's
-   origin is often pin 1, not the shaft, so check this in the footprint.
+| Platform | File | Notes |
+| --- | --- | --- |
+| **macOS** (Intel and Apple silicon) | `StompForge-VERSION-macos.dmg` | Open it and drag StompForge to Applications. Signed and notarised. |
+| **Windows** (64-bit) | `StompForge-VERSION-windows-x86_64.zip` | Unzip and run `stompforge.exe`. The program is not code-signed yet, so Windows may show a SmartScreen warning: choose *More info* then *Run anyway*. |
+| **Linux** (x86-64) | `StompForge-VERSION-linux-x86_64.AppImage` or `.tar.gz` | Make the AppImage executable (`chmod +x`) and run it. If your system lacks FUSE, run it with `--appimage-extract-and-run`. |
 
-**Which side?** If the board's F side faces the drilled face, leave "Mirror PCB
-guides" clear. If the pots are on the B side (F faces the back lid), tick it.
+Checksums are published as `SHA256SUMS.txt` with each release. To open `.stomp`
+files by double-clicking, the macOS app registers the file type itself. On
+Windows and Linux use **File > Settings > File type**.
 
-## Accuracy
+## Getting started
 
-- Enclosure sizes and largest PCB figures are Hammond's, from
-  <https://www.hammfg.com/electronics/small-case/diecast/1590> and the part
-  pages linked there. Hammond give overall sizes including the 4 mm lid, not
-  the size of the drilled face, so StompForge takes the draft off each side.
-  Draft, wall, boss and corner radius were measured for the 1590A, B, N1, BB,
-  XX and DD, and are **estimates for the other sizes**. Measure your own box.
-- The templates for the 1590H, A, B, BB, N1, XX, DD and similar fit A4. Larger
-  boxes need A3. When you print a template that is bigger than the paper it is
-  split over several overlapping sheets with registration crosses to match up.
-  The enclosure window can list only the boxes whose template fits one A4 or A3
-  sheet.
-- Hole sizes follow common pedal practice. **Part body sizes and depths are
-  nominal estimates.** Check them against the datasheets of what you buy.
-- Fit checks use simple boxes and cylinders. Solder lugs, wiring, batteries and
-  knob heights are not modelled.
-- Wall draft is used for the template tab shape only.
-- PCB standoff heights are blank until you enter them. Then the app warns when
-  board-mounted parts need different heights.
+1. Start StompForge, choose an enclosure from the toolbox, and click a part tool, then click the face or a side to place it.
+2. Drag parts into position. Centres snap to centre lines and other parts; hold Alt to turn snapping off.
+3. Check the **Fit checks** panel, add a PCB outline, text and artwork as you need them.
+4. **File > Export** writes the drill template, PCB guides and position table. **File > Print** (Cmd/Ctrl+P) prints them directly.
 
-## Code
+The **[User guide](docs/user-guide.md)** covers every tool, the KiCad workflow
+and the accuracy notes in detail. **Help > Mouse and keyboard** lists the
+shortcuts inside the app. The example project in
+[`examples/`](examples/example-1590bb.stomp) is a good first thing to open.
 
-`src/model.rs` (enclosures, parts), `src/check.rs` (fit), `src/export.rs` and
-`src/draw.rs` (outputs), `src/arrange.rs` (snapping and alignment), `src/app/`
-(window). `src/print.rs` builds the printed pages. The app icon is
-`assets/icon/stompforge.svg`. Tests: `cargo test`.
+## Please check your enclosure measurements
+
+Enclosure sizes come from Hammond's published figures, but Hammond give overall
+dimensions including the lid, not the drilled face, so StompForge estimates the
+wall draft, boss and corner details for several sizes. Part body sizes and
+depths are nominal. **Always check the first template against your real box and
+parts before you drill.** The [user guide](docs/user-guide.md#accuracy) lists
+what is measured and what is estimated.
+
+## Testing status and feedback
+
+The macOS and Linux versions have been tested extensively. **The Windows
+version has had much less testing**, so please try it and tell us how it goes,
+especially for printing, file dialogs and opening `.stomp` files.
+
+- Chat, ask questions and show your builds on **[Discord](https://discord.gg/s3JfqwAys)**.
+- Report bugs and request features as **[GitHub Issues](https://github.com/peteashton/StompForge/issues)**. Please say which system you are on, the StompForge version (shown in the About box), and attach the `.stomp` file if you can.
+- Or email [hackingandmaking@gmail.com](mailto:hackingandmaking@gmail.com).
+
+## Support the project
+
+StompForge is free, has no adverts, and is built in spare time as part of
+[Hacking and Making](https://hackingandmaking.com). If it saves you a ruined
+enclosure, you can help keep it going:
+
+- [Patreon](https://patreon.com/HackingAndMaking)
+- [Ko-fi](https://ko-fi.com/hackingandmaking)
+- [Buy Me a Coffee](https://buymeacoffee.com/hackingandmaking)
+- Subscribe on [YouTube](https://youtube.com/@hackingandmaking), star the repository, and tell other pedal builders.
+
+## Building from source
+
+Install Rust from <https://rustup.rs>, then:
+
+```
+git clone https://github.com/peteashton/StompForge.git
+cd StompForge
+cargo run --release
+```
+
+Tests run with `cargo test`. The [development guide](docs/development.md)
+describes the code layout, the command-line export and how releases are made.
+
+## Contributing
+
+Bug reports, ideas, enclosure measurements and pull requests are all welcome.
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. Measured dimensions for
+enclosures that are currently estimates are especially useful.
 
 ## Licence
 
-StompForge is free software under the GNU General Public License, version 3
-(see `LICENSE`). The bundled Inter font is under the SIL Open Font License
-(see `assets/fonts/OFL.txt`).
+StompForge is free software, released under the
+[GNU General Public License, version 3](LICENSE). The bundled
+[Inter](https://rsms.me/inter/) font is under the SIL Open Font License
+(`assets/fonts/OFL.txt`). Hammond and 1590 are trademarks of their owners; this
+project is not affiliated with or endorsed by Hammond Manufacturing.
 
-## Settings and layout (0.7)
+## More from Hacking and Making
 
-- **File > Settings** (Ctrl/⌘ comma) holds the appearance (follow system, light or dark), the enclosure list filter (all, or only boxes whose drill template fits one A4 or A3 sheet), the grid, snapping, knobs and the toolbox columns.
-- The toolbox has an artwork button (SVG import). The Artwork section of the Properties panel appears only once artwork is loaded.
-- The enclosure tool opens a pop-up beside the toolbox that closes when you click anywhere else.
-- The right-hand panel has a Properties part and a Fit checks part, separated by a divider you can drag.
-
-## Text and turning the box (0.8)
-
-- The toolbox has a text tool (below the artwork button). Click it, then click on the box to place a line of text. Edit it in the Text section of the Properties panel, which lists every piece of text with its own size, bold, italic and rotation, and has options for all of it (show, print on the drill template, size for new text).
-- Text turns to suit its panel: upright on the face and bottom, upside down on the top, turned a quarter clockwise on the left and a quarter anticlockwise on the right. The rotation you set is added to that, so it follows the text when you drag it to another panel. Drag a corner to change the size.
-- Text is drawn in capitals with a built-in line font, so the screen, the template and the CAD files agree. The fit checks warn if text runs into a hole or knob or over the edge of its panel.
-- Arrange > Rotate enclosure and controls turns the box a quarter clockwise with its parts, text and PCB outline, so they all keep their places (the top panel becomes the right, and so on). The artwork turns with it.
-- LEDs are no longer soldered to the board by default.
-- Artwork can be turned a quarter at a time (Properties panel, or its right-click menu).
-- **Trim to content** (Artwork section, or its right-click menu) shrinks the artwork's box to what is actually drawn in it, keeping its scale and place; **Untrim** puts the whole drawing back. Strokes are included, so very faint or white objects still count. Convert any text in the SVG to outlines in your drawing app first, because live text is drawn with whatever fonts the computer has installed and can differ between machines.
-
-## Files and menus (0.9)
-
-- Control labels on the drill template (and on screen) turn with the panel they sit on, so they read the right way up once the template is stuck on the box.
-- On a Mac the menus are in the menu bar at the top of the screen. Windows and Linux keep them in the window.
-- `.stomp` files: macOS declares the file type in the app bundle (so Finder opens them with StompForge). On Windows and Linux use **File > Settings > File type** to make `.stomp` files open with this copy of the program.
-- The About box shows the version and build date; File > Open recent has a "Clear recent files" entry.
-
-## Making a release
-
-Pushing a tag such as `v0.9.0` (after raising `version` in `Cargo.toml` to match) runs the *release* workflow. It builds a Linux AppImage and tar.gz, a Windows zip and a macOS disk image (Intel and Apple silicon in one app), and puts them in a **draft** release with checksums. Open the draft on GitHub, check it, and press Publish. The workflow can also be run by hand from the Actions tab; that builds the files (kept for a few days under the run) but makes no release.
-
-```
-git tag v0.9.0
-git push origin v0.9.0
-```
-
-### Building the Mac download on your own Mac
-
-If GitHub has no Mac runner free, `scripts/build-mac.sh` makes the same signed and notarised disk image on your own Mac (instructions are at the top of the script). Then attach it to the release by hand: open the draft release on GitHub, Edit, drag `out/StompForge-VERSION-macos.dmg` into the files, and Save. Or: `gh release upload vVERSION out/StompForge-VERSION-macos.dmg`. The Linux and Windows files are made by the workflow either way; if the Mac job fails or never gets a runner, the draft release is still made from the Linux and Windows files, so you only need to add the Mac one.
-
-### Signing and notarising the Mac app
-
-Add these five repository secrets (Settings > Secrets and variables > Actions > New repository secret). Without them the Mac build still works but is not signed, and macOS will warn users.
-
-| Secret | What it is |
-| --- | --- |
-| `MACOS_CERTIFICATE` | Your *Developer ID Application* certificate and its private key, exported as a .p12 file and then converted to base64 text |
-| `MACOS_CERTIFICATE_PASSWORD` | The password you chose when exporting the .p12 file |
-| `APPLE_ID` | The email address of your Apple Developer account |
-| `APPLE_APP_PASSWORD` | An app-specific password made at appleid.apple.com (not your normal password) |
-| `APPLE_TEAM_ID` | The 10-character team ID shown at developer.apple.com under Membership details |
-
-The bundle identifier is set by `BUNDLE_ID` at the top of `.github/workflows/release.yml`.
+Designed by Peter Ashton; implemented with Claude. See also the iPhone, iPad
+and Mac apps [PartsForge](https://apps.apple.com/gb/app/partsforge/id6754510983)
+and [KanbanForge](https://apps.apple.com/gb/app/kanbanforge/id6754520287), and
+the project pages and videos at [hackingandmaking.com](https://hackingandmaking.com).
