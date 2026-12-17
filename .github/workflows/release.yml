@@ -94,40 +94,7 @@ jobs:
             sips -z $((s*2)) $((s*2)) assets/icon/stompforge-1024.png --out icon.iconset/icon_${s}x${s}@2x.png
           done
           iconutil -c icns icon.iconset -o $APP/Contents/Resources/StompForge.icns
-          cat > $APP/Contents/Info.plist <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>CFBundleName</key><string>StompForge</string>
-            <key>CFBundleDisplayName</key><string>StompForge</string>
-            <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
-            <key>CFBundleExecutable</key><string>StompForge</string>
-            <key>CFBundleIconFile</key><string>StompForge</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleShortVersionString</key><string>$V</string>
-            <key>CFBundleVersion</key><string>$V</string>
-            <key>LSMinimumSystemVersion</key><string>11.0</string>
-            <key>NSHighResolutionCapable</key><true/>
-            <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
-            <key>CFBundleDocumentTypes</key><array><dict>
-              <key>CFBundleTypeName</key><string>StompForge project</string>
-              <key>CFBundleTypeRole</key><string>Editor</string>
-              <key>LSHandlerRank</key><string>Owner</string>
-              <key>CFBundleTypeIconFile</key><string>StompForge</string>
-              <key>LSItemContentTypes</key><array><string>$BUNDLE_ID.project</string></array>
-            </dict></array>
-            <key>UTExportedTypeDeclarations</key><array><dict>
-              <key>UTTypeIdentifier</key><string>$BUNDLE_ID.project</string>
-              <key>UTTypeDescription</key><string>StompForge project</string>
-              <key>UTTypeConformsTo</key><array><string>public.data</string></array>
-              <key>UTTypeIconFile</key><string>StompForge</string>
-              <key>UTTypeTagSpecification</key><dict>
-                <key>public.filename-extension</key><array><string>stomp</string></array>
-              </dict>
-            </dict></array>
-          </dict></plist>
-          PLIST
-          sed -i '' 's/^          //' $APP/Contents/Info.plist
+          sed -e "s/@BUNDLE_ID@/$BUNDLE_ID/g" -e "s/@VERSION@/$V/g" assets/macos/Info.plist.in > $APP/Contents/Info.plist
       - name: Sign
         id: sign
         run: |
