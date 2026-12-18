@@ -95,8 +95,9 @@ especially for printing, file dialogs and opening `.stomp` files.
 
 ## Support the project
 
-StompForge is free, has no adverts, and is built in spare time as part of
-[Hacking and Making](https://hackingandmaking.com). If it saves you a ruined
+StompForge is free, has no adverts or subscriptions, and doesn't access any of your data.  Everything you do
+is stored on your own computer, and not used for anything else.  It was build for my own use
+and built in spare time as part of [Hacking and Making](https://hackingandmaking.com). If it saves you a ruined
 enclosure, you can help keep it going:
 
 - [Patreon](https://patreon.com/HackingAndMaking)
