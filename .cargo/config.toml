@@ -1,0 +1,8 @@
+# Windows: build the C runtime into the program, so it runs on a clean
+# Windows without the "Visual C++ Redistributable" installed (otherwise it fails
+# with "VCRUNTIME140.dll was not found").
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

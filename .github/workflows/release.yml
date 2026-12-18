@@ -53,6 +53,15 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --release
+      - name: Check the program needs no extra runtime DLLs
+        shell: bash
+        run: |
+          # Find dumpbin in the Visual Studio tools and list what the program loads.
+          DUMPBIN=$(find "/c/Program Files/Microsoft Visual Studio" -name dumpbin.exe -path "*Hostx64/x64*" | head -1)
+          "$DUMPBIN" //dependents target/release/stompforge.exe | tee deps.txt
+          if grep -qiE "vcruntime|msvcp|vcomp|concrt" deps.txt; then
+            echo "The program still needs the Visual C++ runtime"; exit 1
+          fi
       - name: Package
         shell: bash
         run: |
